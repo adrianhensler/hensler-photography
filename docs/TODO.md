@@ -1,76 +1,51 @@
-# TODO
+# To do
 
-Single source of truth for open work. Organized by horizon.
-GitHub Issues are for bugs; this file is for planned work.
+The one list of open work. Bugs go in GitHub Issues; selling prints is planned
+in [roadmap-sales.md](roadmap-sales.md). Remove items when they ship: the
+[changelog](../CHANGELOG.md) keeps the history. Last checked 2026-12-29.
 
-Sources: multi-model site audit 2026-03-07 (`docs/reviews/photography-site-2026-03-02/`);
-management console UI/UX review 2026-08-01 (artifact; findings summarized in the
-retheme item below). Refreshed 2026-08-01: dropped items made moot by the July
-gallery redesign (PRs #43, #50–#56).
+## Now
 
----
+- [ ] **Uptime monitoring**: an outside service that alerts when a site is down
+- [ ] **Disk space**: the server disk is 84% full, past the 70% point set for
+      considering object storage. See what is using it, then clean up or move photos
+- [ ] **Two-step sign-in** for the console
+- [ ] **Review the AI drafts**: most published photos still have unreviewed AI text,
+      and none are featured, so the slideshow shows everything
 
-## NOW (this week)
+## Next
 
-- [ ] **Uptime monitoring** — configure UptimeRobot (free tier) for all 3 domains with
-      SMS + email alerts; nothing in the repo suggests this was ever set up — Adrian to
-      confirm whether an external monitor exists, else it is still open
-- [ ] **Admin 2FA (TOTP)** — add `pyotp`-based TOTP to FastAPI auth middleware
-      (verified 2026-08-01: still not implemented)
+- [ ] **Link previews**: Liam's page has no `og:image`, Adrian's is a relative
+      address (it must be a full one), and neither has `twitter:card`
+- [ ] **Search engines**: no `robots.txt` or sitemap for the photo pages
+- [ ] **Ask about a print** link on each photo page (stage 2 of the sales roadmap)
+- [ ] **Sample photos in CI**: about a third of the browser tests are skipped there
+      because the database is empty
+- [ ] **Change password page**: the API supports it, but the console has no form
+- [ ] **New accounts**: creating one doesn't set the photographer's subdomain
+- [ ] **Record photo changes** in the audit log. The functions exist in
+      `api/audit.py` but nothing calls them
+- [ ] **Split the largest files**: the console's `gallery.html`, `upload.html` and
+      `analytics.html` (1,500 to 1,900 lines each), then `ingestion.py`,
+      `analytics.py` and `gallery.js` (1,000 to 1,300)
+- [ ] **Pydantic validators** in `api/models.py` use a deprecated style
 
----
+## Decisions for Adrian
 
-## NEXT (2–6 weeks)
+- [ ] **`/admin`**: remove the old dashboard, or fold it into the console?
+- [ ] **Inquiry assistant** (draft PR #49): finish or close?
+- [ ] **Consent banner**: is one needed for analytics that use no cookies?
+- [ ] **Public analytics** on the front page
+      ([plan](planning/PUBLIC_ANALYTICS.md)): still wanted? It needs Liam's approval
+- [ ] **Deleted photos** stay on disk forever: the 30-day clean-up
+      (`python -m api.cleanup`) exists but nothing runs it. Schedule it, or keep them?
 
-- [ ] **Console retheme phase 2** (per ADR 0003 + UI/UX review 2026-08-01) — adopt the
-      `admin-common.css` button system on every `/manage` page and delete local overrides;
-      restructure upload batch bar and gallery card action rows ("one primary action per
-      view"); retire off-palette colors (`#667eea/#764ba2` purple, `#34c759` green,
-      `#06c` blue); remove AI/cost language from photographer-facing copy; replace
-      div-as-button patterns with real elements. Upload workflow first (confirmed).
-      Upload page done 2026-08-01; gallery manager done 2026-08-01 (phase 3, this PR);
-      remaining: dashboard, analytics, settings, /admin decision.
-      Separate decision needed: fold `/admin` pages into the manage shell or retire them.
-- [ ] **SEO metadata fixes** — remaining gaps (Adrian `og:description`/`og:image` fixed):
-      - Liam has no `og:image`
-      - Neither site has `twitter:card`
-- [ ] **Filter usage instrumentation** — category-row clicks fire no analytics events;
-      `trackEvent` exists in `gallery.js` but is not called on filter interactions
-      (re-verified 2026-08-01 against the redesigned gallery)
-- [ ] **GDPR/CCPA consent banner** — lightweight JS consent gate for analytics tracking
-- [ ] **hensler.photography landing page** — directory hub exists; consider adding contact
-      info or other content
+## Later, if needed
 
----
+- [ ] **Account management page**, when there are more than two photographers
+- [ ] **Visitor sources** (UTM links, contact clicks), when prints are for sale
 
-## LATER (next quarter, conditional)
+## Won't do
 
-- [ ] **Object storage / CDN migration** — trigger: disk >70% OR measurable perf degradation
-- [ ] **Client acquisition analytics** — UTM tracking, contact form events
-- [ ] **Cache header audit** — trigger: if "bust browser cache" commits recur
-- [ ] **CI/CD via GitHub Actions** — trigger: deployment frequency increases or team grows
-- [ ] **User-account management UI** — no admin CRUD exists (API is self-service
-      `/api/users/me` only); adding a photographer requires direct DB access. Fine at two
-      users; revisit if the roster grows.
-
----
-
-## Closed / Won't Do
-
-- ~~Issue #36 (applyIntent stale facets)~~ — closed 2026-08-01 as obsolete: the intent-chip
-  code path was removed entirely by the July gallery redesign
-- ~~Backup restore drill~~ — verified 2026-03-07: backup readable, row counts match
-  production (46 images).
-- ~~Admin rate limiting~~ — `slowapi` already applied at 5/minute per IP (`api/rate_limit.py`)
-- ~~Liam API parity~~ — Liam uses same `gallery.js` (userId: 2), WebP variants, analytics,
-  and filter system as Adrian. No gap.
-- ~~PostgreSQL migration~~ — no evidence of SQLite write-lock problems
-- ~~More filter UI iteration~~ — the 2026-03 freeze applied to the Browse/Refine UI, which
-  the July redesign replaced wholesale; superseded
-- ~~Video support, social feeds, user accounts~~ — out of scope
-
----
-
-## Open Bugs
-
-None tracked. File new bugs as GitHub Issues and list them here.
+- PostgreSQL: no sign of SQLite being a limit
+- Video, social feeds, visitor accounts: out of scope

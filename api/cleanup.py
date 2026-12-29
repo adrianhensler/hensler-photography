@@ -1,8 +1,7 @@
 """
 Admin cleanup CLI for permanently purging soft-deleted images.
 
-Images deleted via DELETE /api/images/{id} or
-DELETE /api/photographer/images/{id} are soft-deleted (images.deleted_at is
+Images deleted via DELETE /api/images/{id} are soft-deleted (images.deleted_at is
 set) rather than removed immediately. This script permanently removes the
 DB row and physical files (original + WebP variants) for images that have
 been soft-deleted for longer than the grace period.

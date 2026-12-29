@@ -1,16 +1,10 @@
 """
 Tests for soft-delete image deletion (api/services/image_deletion.py).
 
-Both DELETE /api/images/{id} (api/routes/ingestion.py) and
-DELETE /api/photographer/images/{id} (api/routes/photographer.py) now share
-this soft-delete implementation instead of hard-deleting the row (and, in
-ingestion.py's case, immediately unlinking files with no undo; in
-photographer.py's case, leaving files orphaned on disk forever).
-
 These tests exercise api.services.image_deletion directly against a real
 SQLite schema (api.database.SCHEMA) so they reflect the actual production
 table shape, rather than the simplified fixture schema used by the HTTP
-integration tests in test_gallery_security.py / test_simple_security.py.
+integration tests in test_gallery_security.py.
 """
 
 import sqlite3
@@ -106,9 +100,7 @@ async def test_purge_removes_expired_soft_deletes_and_files(temp_db, tmp_path):
 
     # Backdate deleted_at so it's well past any grace period
     conn = sqlite3.connect(str(temp_db))
-    conn.execute(
-        "UPDATE images SET deleted_at = datetime('now', '-60 days') WHERE id = ?", (1,)
-    )
+    conn.execute("UPDATE images SET deleted_at = datetime('now', '-60 days') WHERE id = ?", (1,))
     conn.commit()
     conn.close()
 

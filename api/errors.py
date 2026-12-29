@@ -106,17 +106,6 @@ class ErrorResponse:
 
         return error_dict
 
-    def to_log_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for structured logging"""
-        return {
-            "timestamp": self.timestamp,
-            "level": self.severity.value.upper(),
-            "error_code": self.code.value,
-            "message": self.message,
-            "context": self.context,
-            "stack_trace": self.stack_trace,
-        }
-
 
 # Common error constructors
 
@@ -210,20 +199,6 @@ def invalid_file_type_error(
             "file_type": file_type,
             "allowed_types": allowed_types,
         },
-    )
-
-
-def corrupt_image_error(filename: str, context: Optional[Dict[str, Any]] = None) -> ErrorResponse:
-    """Error when image file is corrupt or unreadable"""
-    return ErrorResponse(
-        code=ErrorCode.VALIDATION_CORRUPT_IMAGE,
-        message=f"Image file '{filename}' is corrupt or unreadable",
-        user_message=f"Unable to read '{filename}'. The file may be corrupted. Please try re-exporting from your camera or photo editor.",
-        http_status=422,
-        suggestion="Try re-saving the image in a standard format (JPEG or PNG) and uploading again",
-        retry=False,
-        severity=ErrorSeverity.ERROR,
-        context={**(context or {}), "filename": filename},
     )
 
 

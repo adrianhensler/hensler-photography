@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — candidate for v2.2.0
 
+### Removed
+- Unused code: the `/api/photographer/*` routes, the old `/admin/upload` page (it now
+  opens `/manage/upload`), and the proxy settings and open port 4001 for a retired project
+- Outdated guides and unused images. Testing is now in `DEVELOPMENT.md`; deploying
+  and rolling back are in `docs/guides/OPERATIONS.md`; open work is in `docs/TODO.md`
+
+### Fixed
+- `DATABASE.md` named the production database volume in its steps for resetting dev
+
 ### Testing
 - CI runs the backend tests on every PR, in the production image
 

@@ -10,17 +10,12 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      - "4001:4001"  # Protected sites range (gptresearcher)
     volumes:
       - ./sites:/srv/sites:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - /opt/prod/gptresearcher/gpt-researcher/outputs:/srv/gptresearcher/outputs:ro
       - gallery-images:/srv/assets/gallery:ro
       - caddy-data:/data
       - caddy-config:/config
-    networks:
-      - default
-      - gpt-researcher_default
 
   # API service
   api:
@@ -38,11 +33,6 @@ services:
       - CSRF_SECRET_KEY=${CSRF_SECRET_KEY}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - ENVIRONMENT=production
-
-networks:
-  default:
-  gpt-researcher_default:
-    external: true
 
 volumes:
   caddy-data:

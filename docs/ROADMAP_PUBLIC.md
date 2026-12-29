@@ -1,25 +1,26 @@
-# Hensler Photography - Public Roadmap
+# Roadmap
 
-This roadmap highlights major milestones and upcoming initiatives without exposing internal planning details.
+Where the project is going. Open tasks are in [TODO.md](TODO.md).
 
-## Released
-- **Foundation** – FastAPI backend, SQLite multi-tenant schema, Docker/Caddy deployment serving three domains from a single container.
-- **Image Ingestion** – Upload workflow with EXIF extraction, AI-assisted metadata generation, responsive WebP variants, and resilient processing with user feedback.
-- **Gallery Management** – Management console for photographers: search/filter, metadata editing, publish and featured workflows, delete/bulk actions.
-- **Error Handling & Logging** – Structured error responses, JSON logging with rich context, user-friendly error surfacing.
-- **Authentication & Roles** – JWT cookie authentication with photographer/admin roles and photographer-specific dashboards.
-- **Analytics** – Privacy-preserving engagement tracking (impressions, clicks, views, scroll depth) with a photographer-facing dashboard.
-- **Public Gallery Filtering** – Category/tag filtering with URL-synchronized state and shareable filter links.
-- **Brand Hub** – hensler.photography front door linking both photographer portfolios.
+## Done
+- **Three sites**: a front door and two portfolios, on one small server
+- **Upload and AI drafts**: titles, captions, tags and alt text drafted by AI and
+  marked until a person reviews them
+- **Management console**: publish, feature, edit and delete photos
+- **Private analytics**: what visitors look at, without cookies
+- **Visitor-first galleries**: a full-width slideshow and a grid that keeps every
+  photo's proportions
+- **Photo pages**: a permanent, shareable address for each photo
+- **Safe originals**: stored untouched, backed up encrypted off the server, and
+  downloadable only by their owner
 
-## In Progress
-- **Visitor-First Gallery Redesign** – Simplify the public galleries around the photography itself: full-bleed hero, streamlined category navigation, aspect-ratio-preserving grid.
-- **Inquiry Assistant** – Conversational widget for visitor inquiries.
-
-## Upcoming
-- **Per-Image Pages** – Shareable permalink pages for individual photographs with rich metadata, improving discovery and search visibility.
-- **Print Inquiries** – "Prints available — inquire" pathway on individual photographs.
-- **Hardening & Trust** – Uptime monitoring, two-factor admin authentication, and privacy consent improvements.
+## Next
+- **Print inquiries**: a way to ask about a print of any photo
+- **Trust**: uptime monitoring and two-step sign-in
+- **Discovery**: better link previews and search engine support
 
 ## Later
-- **Storefront** – Print sales under the Hensler Photography umbrella, once inquiry demand is proven.
+- **Print shop**, once inquiries show there is demand ([plan](roadmap-sales.md))
+
+## Paused
+- **Inquiry assistant**: a chat widget for visitor questions

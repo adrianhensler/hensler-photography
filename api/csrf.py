@@ -86,31 +86,6 @@ def validate_csrf_token(token: str, session_data: Optional[str] = None) -> bool:
         return False
 
 
-def get_csrf_token_from_request(request: Request) -> Optional[str]:
-    """
-    Extract CSRF token from request (header or form data).
-
-    Checks in order:
-    1. X-CSRF-Token header
-    2. csrf_token form field
-    3. _csrf_token form field (alternative name)
-
-    Args:
-        request: FastAPI request object
-
-    Returns:
-        CSRF token string or None if not found
-    """
-    # Check header first (for AJAX requests)
-    token = request.headers.get("X-CSRF-Token")
-    if token:
-        return token
-
-    # Check form data (for HTML form submissions)
-    # Note: This requires the request body to be consumed, which FastAPI handles
-    return None  # Will be extracted from Form() in route handlers
-
-
 async def verify_csrf_token(request: Request, csrf_token: str = None) -> str:
     """
     FastAPI dependency to verify CSRF token.
