@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — candidate for v2.2.0
 
+### Testing
+- CI runs the backend tests on every PR, in the production image
+
 ### Security
 - Original photo files can be downloaded only by their signed-in owner, from
   **Download original** in the gallery manager; visitors get the WebP versions (ADR 0006)

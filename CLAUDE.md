@@ -57,7 +57,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Change Management (Light)
 - **Division of labor**: Adrian provides taste, priorities, and final calls. Agents propose, implement to best practices, and **flag drift** (stale docs, red CI, guardrail conflicts) instead of silently working around it.
-- Every behavior change lands via PR. CI must be green, or the failure explained in the PR body.
+- Every behavior change lands via PR. CI must be green: GitHub requires the `backend` and `test` checks before merging.
 - Decisions that won't be obvious from the diff in six months get a short record in `docs/decisions/` (see its README for format and when to write one).
 - Design/brand guardrails live in `docs/reviews/photography-site-2026-03-02/final_synthesis_sonnet46.md`. Deviating from them requires Adrian's explicit sign-off, recorded in a decision record.
 - **Management console spec: `sites/main/design.html`** (public at hensler.photography/design.html; ADR 0003). Read it before any `/manage` UI change and follow it. A change that departs from it updates the page in the same PR, including a dated line in its change log. Never let the console drift from the spec silently.
