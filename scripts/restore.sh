@@ -1,220 +1,142 @@
 #!/bin/bash
-set -euo pipefail
-
 ################################################################################
-# Hensler Photography - Restore Script
-#
-# This script restores Docker volumes and site content from restic backups.
-# Use this to recover from data loss, corruption, or to rollback to a previous
-# state.
+# Hensler Photography - restore the database and photos
 #
 # Usage:
-#   sudo ./scripts/restore.sh [snapshot-id]
+#   sudo ./scripts/restore.sh list                    List off-server versions
+#   sudo ./scripts/restore.sh dev  local|latest|<id>  Restore into the dev stack
+#   sudo ./scripts/restore.sh prod local|latest|<id>  Restore into production
+#   sudo ./scripts/restore.sh fetch latest|<id> DIR   Download only, change nothing
 #
-#   If snapshot-id is not provided, will show available snapshots and prompt.
-#
-# Requirements:
-#   - restic installed (https://restic.net)
-#   - Restic repository exists at /opt/backups/hensler_photography
-#   - RESTIC_PASSWORD environment variable set
+# "local" is the copy on this server; "latest" and <id> come from Backblaze B2.
+# The database being replaced is saved first. Photos are added, never deleted.
+# .env is not restored automatically: use fetch, then copy it by hand.
 ################################################################################
+set -euo pipefail
+umask 077
 
-# Configuration
-BACKUP_REPO="/opt/backups/hensler_photography"
-PROJECT_DIR="/opt/testing/hensler_photography"
-RESTORE_TEMP="/tmp/hensler_restore_$(date +%s)"
-LOG_FILE="${PROJECT_DIR}/scripts/restore.log"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/backup-common.sh
+. "${SCRIPT_DIR}/backup-common.sh"
 
-# Logging function
-log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"
+WORK=""
+API_CONTAINER=""
+
+usage() { sed -n '5,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+
+cleanup() {
+    local code=$?
+    if [ -n "$API_CONTAINER" ]; then
+        log "Starting $API_CONTAINER"
+        docker start "$API_CONTAINER" >/dev/null || { log_error "Could not start $API_CONTAINER"; code=1; }
+    fi
+    if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+    exit "$code"
 }
 
-log_error() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: $*" | tee -a "$LOG_FILE" >&2
+need_offsite() {
+    require_tools restic
+    load_offsite_config || die "Off-server backups are not set up. Run scripts/setup-backup.sh"
 }
 
-# Check if running as root
-if [ "$EUID" -ne 0 ]; then
-    log_error "This script must be run as root (use sudo)"
-    exit 1
-fi
+fetch_version() {
+    [[ "$1" =~ ^(latest|[0-9a-f]{8,64})$ ]] || die "Version must be 'latest' or an ID from the list"
+    need_offsite
+    log "Downloading $1 from B2"
+    restic restore "$1:${CURRENT}" --quiet --host "$RESTIC_HOSTNAME" --tag "$RESTIC_TAG" --target "$2"
+}
 
-# Check if restic is installed
-if ! command -v restic &> /dev/null; then
-    log_error "restic is not installed. Install with: apt install restic"
-    exit 1
-fi
+check_source() {
+    db_is_sound "$1/gallery.db" || die "The backup's database failed its integrity check. Nothing was changed"
+    [ -d "$1/gallery-images" ] || die "The backup has no photo folder. Nothing was changed"
+    local missing
+    missing=$(missing_photos "$1/gallery.db" "$1/gallery-images")
+    if [ -n "$missing" ]; then log "WARNING: photos without a file: $(tr '\n' ' ' <<<"$missing")"; fi
+}
 
-# Check if RESTIC_PASSWORD is set
-if [ -z "${RESTIC_PASSWORD:-}" ]; then
-    log_error "RESTIC_PASSWORD environment variable is not set"
-    log_error "Set it with: export RESTIC_PASSWORD='your-secure-password'"
-    exit 1
-fi
+confirm() {
+    [ "$1" = "prod" ] || return 0
+    local answer
+    echo "This replaces the LIVE database. Photos and edits newer than the backup will disappear from the site."
+    read -r -p "Type 'restore prod' to continue: " answer
+    [ "$answer" = "restore prod" ] || die "Cancelled. Nothing was changed"
+}
 
-# Check if repository exists
-if [ ! -d "$BACKUP_REPO" ]; then
-    log_error "Restic repository not found at $BACKUP_REPO"
-    exit 1
-fi
-
-# Start restore process
-log "========================================="
-log "Starting restore process"
-log "========================================="
-
-# If snapshot ID not provided, show available snapshots
-SNAPSHOT_ID="${1:-}"
-
-if [ -z "$SNAPSHOT_ID" ]; then
-    log "Available backups:"
-    echo ""
-    restic -r "$BACKUP_REPO" snapshots
-    echo ""
-    echo "Usage: sudo ./scripts/restore.sh <snapshot-id>"
-    echo "Example: sudo ./scripts/restore.sh a1b2c3d4"
-    exit 0
-fi
-
-# Verify snapshot exists
-log "Verifying snapshot $SNAPSHOT_ID exists..."
-if ! restic -r "$BACKUP_REPO" snapshots "$SNAPSHOT_ID" &>/dev/null; then
-    log_error "Snapshot $SNAPSHOT_ID not found"
-    log "Run without arguments to see available snapshots"
-    exit 1
-fi
-
-# Show snapshot details
-log "Snapshot details:"
-restic -r "$BACKUP_REPO" snapshots "$SNAPSHOT_ID" | tee -a "$LOG_FILE"
-echo ""
-
-# Confirm restore
-read -p "Restore from this snapshot? This will OVERWRITE current data. (yes/no): " -r
-echo
-if [[ ! $REPLY =~ ^[Yy][Ee][Ss]$ ]]; then
-    log "Restore cancelled by user"
-    exit 0
-fi
-
-# Create temporary restore directory
-mkdir -p "$RESTORE_TEMP"
-log "Temporary restore directory: $RESTORE_TEMP"
-
-# Stop production container
-log "Stopping production container..."
-cd "$PROJECT_DIR"
-CONTAINER_RUNNING=false
-if docker compose ps | grep -q "Up"; then
-    CONTAINER_RUNNING=true
-    docker compose down
-    sleep 3
-    log "Production container stopped"
-fi
-
-# Restore from snapshot
-log "Restoring data from snapshot $SNAPSHOT_ID..."
-restic -r "$BACKUP_REPO" restore "$SNAPSHOT_ID" --target "$RESTORE_TEMP"
-
-RESTORE_EXIT_CODE=$?
-
-if [ $RESTORE_EXIT_CODE -ne 0 ]; then
-    log_error "Restore failed with exit code $RESTORE_EXIT_CODE"
-    exit 1
-fi
-
-log "Data restored to temporary location"
-
-# Get volume mount points
-CADDY_DATA_VOLUME=$(docker volume inspect hensler_photography_caddy-data --format '{{ .Mountpoint }}' 2>/dev/null || echo "")
-CADDY_CONFIG_VOLUME=$(docker volume inspect hensler_photography_caddy-config --format '{{ .Mountpoint }}' 2>/dev/null || echo "")
-
-# Find restored volume data in temp directory
-RESTORED_DATA=$(find "$RESTORE_TEMP" -type d -name "caddy-data" | head -n1)
-RESTORED_CONFIG=$(find "$RESTORE_TEMP" -type d -name "caddy-config" | head -n1)
-
-# Restore Docker volumes if found
-if [ -n "$RESTORED_DATA" ] && [ -n "$CADDY_DATA_VOLUME" ]; then
-    log "Restoring caddy-data volume..."
-    rm -rf "${CADDY_DATA_VOLUME:?}"/*
-    cp -a "$RESTORED_DATA"/* "$CADDY_DATA_VOLUME"/
-    log "caddy-data volume restored"
-fi
-
-if [ -n "$RESTORED_CONFIG" ] && [ -n "$CADDY_CONFIG_VOLUME" ]; then
-    log "Restoring caddy-config volume..."
-    rm -rf "${CADDY_CONFIG_VOLUME:?}"/*
-    cp -a "$RESTORED_CONFIG"/* "$CADDY_CONFIG_VOLUME"/
-    log "caddy-config volume restored"
-fi
-
-# Restore site content if found
-RESTORED_SITES=$(find "$RESTORE_TEMP" -type d -path "*/hensler_photography/sites" | head -n1)
-if [ -n "$RESTORED_SITES" ]; then
-    log "Restoring site content..."
-    read -p "Overwrite sites/ directory? (yes/no): " -r
-    echo
-    if [[ $REPLY =~ ^[Yy][Ee][Ss]$ ]]; then
-        rm -rf "${PROJECT_DIR}/sites"
-        cp -a "$RESTORED_SITES" "${PROJECT_DIR}/sites"
-        log "Site content restored"
-    else
-        log "Skipped site content restore"
+apply() {
+    local source="$1" target="$2" db_dir images_dir container saved
+    case "$target" in
+        prod) container=hensler_photography-api-1
+              db_dir="${VOLUMES_DIR}/hensler_photography_gallery-db/_data"
+              images_dir="${VOLUMES_DIR}/hensler_photography_gallery-images/_data" ;;
+        dev)  container=hensler_test-api-1
+              db_dir="${VOLUMES_DIR}/hensler_test_gallery-data/_data"
+              images_dir="${VOLUMES_DIR}/hensler_test_gallery-images/_data" ;;
+    esac
+    if [ ! -d "$db_dir" ] || [ ! -d "$images_dir" ]; then
+        die "The $target volumes don't exist. Start that stack once first"
     fi
-fi
 
-# Restore Caddyfile if found
-RESTORED_CADDYFILE=$(find "$RESTORE_TEMP" -type f -path "*/hensler_photography/Caddyfile" | head -n1)
-if [ -n "$RESTORED_CADDYFILE" ]; then
-    log "Restoring Caddyfile..."
-    cp "$RESTORED_CADDYFILE" "${PROJECT_DIR}/Caddyfile"
-    log "Caddyfile restored"
-fi
+    # Copy photos first: they only add files, so a failure here changes nothing visible.
+    cp -a "${source}/gallery-images/." "${images_dir}/"
+    install -m 644 "${source}/gallery.db" "${db_dir}/gallery.db.restoring"
 
-# Restore docker-compose.yml if found
-RESTORED_COMPOSE=$(find "$RESTORE_TEMP" -type f -path "*/hensler_photography/docker-compose.yml" | head -n1)
-if [ -n "$RESTORED_COMPOSE" ]; then
-    log "Restoring docker-compose.yml..."
-    cp "$RESTORED_COMPOSE" "${PROJECT_DIR}/docker-compose.yml"
-    log "docker-compose.yml restored"
-fi
+    log "Stopping $container"
+    API_CONTAINER="$container"
+    docker stop "$container" >/dev/null
 
-# Clean up temporary directory
-log "Cleaning up temporary files..."
-rm -rf "$RESTORE_TEMP"
-log "Temporary files removed"
-
-# Restart production container
-if [ "$CONTAINER_RUNNING" = true ]; then
-    log "Restarting production container..."
-    docker compose up -d
-    sleep 5
-
-    # Verify container started
-    if docker compose ps | grep -q "Up"; then
-        log "Production container restarted successfully"
-    else
-        log_error "Failed to restart production container!"
-        docker compose logs --tail=20 web
-        exit 1
+    if [ -f "${db_dir}/gallery.db" ]; then
+        saved="${BACKUP_ROOT}/pre-restore-${target}-$(date '+%Y%m%d_%H%M%S').db"
+        # .backup also folds in any unfinished journal left by the API.
+        sqlite3 "${db_dir}/gallery.db" ".backup '${saved}'" ||
+            cp -a "${db_dir}/gallery.db" "$saved"
+        log "Previous database saved to $saved"
     fi
-fi
+    rm -f "${db_dir}/gallery.db-journal" "${db_dir}/gallery.db-wal" "${db_dir}/gallery.db-shm"
+    mv "${db_dir}/gallery.db.restoring" "${db_dir}/gallery.db"
+    db_is_sound "${db_dir}/gallery.db" || die "The restored database failed its check. The old one is in $BACKUP_ROOT"
+    log "Restored $(sqlite3 "${db_dir}/gallery.db" 'SELECT count(*) FROM images;') photo records into $target"
+}
 
-# Final status
-log "========================================="
-log "✓ Restore completed successfully"
-log "========================================="
-log ""
-log "Next steps:"
-log "1. Verify sites are working:"
-log "   curl -I https://hensler.photography/healthz"
-log "   curl -I https://liam.hensler.photography/healthz"
-log "   curl -I https://adrian.hensler.photography/healthz"
-log ""
-log "2. Check git status:"
-log "   cd $PROJECT_DIR && git status"
-log ""
-log "3. If files changed, commit or reset as needed"
+main() {
+    local command="${1:-}"
+    case "$command" in
+        list) [ $# -eq 1 ] || usage ;;
+        dev | prod) [ $# -eq 2 ] || usage ;;
+        fetch) [ $# -eq 3 ] || usage ;;
+        *) usage ;;
+    esac
+    require_root
+    require_tools sqlite3 flock
 
-exit 0
+    if [ "$command" = "list" ]; then
+        need_offsite
+        restic snapshots --host "$RESTIC_HOSTNAME" --tag "$RESTIC_TAG"
+        return
+    fi
+
+    take_lock
+    if [ "$command" = "fetch" ]; then
+        [ ! -e "$3" ] || die "$3 already exists. Choose a new folder"
+        mkdir -p "$3"
+        fetch_version "$2" "$3"
+        check_source "$3"
+        log "Downloaded to $3. It contains secrets (env): delete it when finished"
+        return
+    fi
+
+    require_tools docker
+    mkdir -p "$BACKUP_ROOT"
+    trap cleanup EXIT
+    local source="$CURRENT"
+    if [ "$2" != "local" ]; then
+        WORK=$(mktemp -d "${BACKUP_ROOT}/restore.XXXXXX")
+        source="$WORK"
+        fetch_version "$2" "$source"
+    fi
+    [ -f "${source}/gallery.db" ] || die "No backup found at $source"
+    check_source "$source"
+    confirm "$command"
+    apply "$source" "$command"
+}
+
+main "$@"

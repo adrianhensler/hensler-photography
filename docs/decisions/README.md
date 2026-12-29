@@ -38,3 +38,4 @@ What this makes easier, what it makes harder, what to revisit.
 - [0002](0002-visitor-first-gallery-redesign.md) — Visitor-first gallery redesign: delete the public filter system
 - [0003](0003-console-retheme-easy.md) — Console retheme "easy.": cotton-rag and darkroom for the management console
 - [0004](0004-goals-ai-showcase-and-photography.md) — Two co-equal goals: AI showcase and photographers' showcase; humans review AI output
+- [0005](0005-offsite-backups-restic-b2.md) — Off-server backups with restic and Backblaze B2

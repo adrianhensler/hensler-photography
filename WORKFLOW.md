@@ -361,11 +361,11 @@ docker compose up -d
 
 ```bash
 # Run backup script
-cd /opt/testing/hensler_photography
+cd /opt/prod/hensler_photography
 sudo ./scripts/backup.sh
 
 # Verify backup exists
-restic -r /opt/backups/hensler_photography snapshots
+cat /var/lib/hensler-backup/status.json
 ```
 
 ---

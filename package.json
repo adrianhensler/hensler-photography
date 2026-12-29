@@ -17,7 +17,7 @@
     "prod:logs": "docker compose logs -f web",
     "health": "curl -I http://localhost:8080/healthz && curl -I https://hensler.photography/healthz && curl -I https://liam.hensler.photography/healthz && curl -I https://adrian.hensler.photography/healthz",
     "backup": "sudo -E ./scripts/backup.sh",
-    "backup:list": "restic -r /opt/backups/hensler_photography snapshots",
+    "backup:list": "sudo ./scripts/restore.sh list",
     "deploy": "echo 'Run: npm test && git push && docker compose restart'"
   },
   "devDependencies": {

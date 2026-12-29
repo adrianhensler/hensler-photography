@@ -709,14 +709,8 @@ Your site content (HTML, CSS, JavaScript, images) is fully backed up via Git and
 
 ### Docker Volumes (Separate Backup)
 
-**Covered by restic** (see root `BACKUP.md`):
-
-Daily automated backups via restic of:
-- `caddy-data` volume (TLS certificates, critical for HTTPS)
-- `caddy-config` volume (Caddy's internal config)
-- 7-day retention policy
-
-**Why This Matters**: If server dies, you need TLS certificates to avoid downtime. Restic ensures you can restore them.
+The database and uploaded photos are backed up nightly. See the root `BACKUP.md`.
+TLS certificates are not backed up, because Caddy requests new ones.
 
 ### Image File Size Considerations
 
@@ -760,7 +754,7 @@ Consider **Git LFS (Large File Storage)**:
 1. Provision new VPS (same size, Ubuntu)
 2. Install Docker and Docker Compose
 3. Clone repo: `git clone https://github.com/yourusername/hensler_photography.git`
-4. Restore restic backup to recover TLS certificates (see BACKUP.md)
+4. Follow "Rebuilding a lost server" in the root BACKUP.md to restore the database, photos and `.env`
 5. Run `docker compose up -d`
 6. DNS already points to your domain, update A record to new VPS IP
 7. Site is live in ~30 minutes

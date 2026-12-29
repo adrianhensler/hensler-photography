@@ -35,7 +35,7 @@ Comprehensive guides for development, deployment, and maintenance:
 
 ### Operational Guides
 - **[WORKFLOW.md](WORKFLOW.md)** - Deployment procedures and checklists
-- **[BACKUP.md](BACKUP.md)** - Backup and restore procedures with restic
+- **[BACKUP.md](BACKUP.md)** - Backup and restore procedures
 - **[REVERT.md](docs/guides/REVERT.md)** - Rollback procedures (git, backups, emergency)
 - **[TESTING.md](TESTING.md)** - Playwright testing guide
 
@@ -476,19 +476,7 @@ gh release list
 
 ## Backup System
 
-**Status**: Infrastructure documented and ready, **needs implementation**.
-
-### Documentation
-- **[BACKUP.md](BACKUP.md)** - Complete setup guide with restic
-- **[scripts/backup.sh](scripts/backup.sh)** - Automated backup script
-- **[scripts/restore.sh](scripts/restore.sh)** - Recovery procedures
-
-### Critical to Backup
-- `/data/gallery.db` - SQLite database (images metadata, users, analytics)
-- `api/assets/gallery/` - All uploaded images and WebP variants
-- Docker volumes: `caddy-data`, `caddy-config` (TLS certificates)
-
-**Priority**: High - Should be implemented now that user data exists.
+Nightly, with one local copy and encrypted versions in Backblaze B2. See **[BACKUP.md](BACKUP.md)** for setup, checks and restores.
 
 ---
 
@@ -635,7 +623,6 @@ While the code is publicly visible for transparency and collaboration, all right
 - Pre-commit hooks and code quality automation
 
 ### 🚧 In Progress
-- Backup system implementation (documented, not deployed)
 - Liam's site content (backend ready, awaiting images)
 
 ### 📋 Planned

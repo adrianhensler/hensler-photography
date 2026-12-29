@@ -268,4 +268,4 @@ npx playwright test --debug tests/sites.spec.js
 
 ## Backup
 
-Daily backups via `scripts/backup.sh` (sqlite3 `.backup` + `cp -a` for images). Runs Mon/Thu at 2 AM. Keeps 2 most recent backups in `/opt/backups/hensler_photography`.
+Nightly at 02:00 via `scripts/backup.sh`: one checked local copy in `/opt/backups/hensler_photography/current`, plus encrypted versions in Backblaze B2 (restic). Restore with `scripts/restore.sh`. See BACKUP.md; ADR 0005.

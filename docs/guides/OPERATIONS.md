@@ -13,7 +13,7 @@ Production website hosting photography portfolios for Adrian Hensler and his son
 This guide is for **big picture operations** managed via Claude CLI from the parent directory:
 
 ### Primary Operations
-- **Backups**: Automated restic backups of Docker volumes and TLS certificates
+- **Backups**: Nightly backups of the database and photos (see BACKUP.md)
 - **Uptime Monitoring**: Health checks across all three domains
 - **GitHub Operations**: Version control, releases, pushing changes upstream
 - **System Maintenance**: Updates, security patches, log monitoring

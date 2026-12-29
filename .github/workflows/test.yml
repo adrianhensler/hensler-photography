@@ -27,6 +27,12 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
 
+      - name: Test backup and restore scripts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq restic sqlite3
+          sudo bash tests/backup/test.sh
+
       - name: Create external Caddy volumes
         # docker-compose.local.yml expects hensler_photography_caddy-data/-config to
         # already exist, since on the real dev host they're shared with the production

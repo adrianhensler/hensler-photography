@@ -83,21 +83,11 @@ See **BACKUP.md** for complete restore procedures.
 ### Quick Restore
 
 ```bash
-# List available backups
-restic -r /opt/backups/hensler_photography snapshots
-
-# Restore specific files from backup
-restic -r /opt/backups/hensler_photography restore <snapshot-id> \
-  --target /tmp/restore \
-  --path /opt/testing/hensler_photography/sites
-
-# Copy restored files back
-cp -r /tmp/restore/opt/testing/hensler_photography/sites/* \
-  /opt/testing/hensler_photography/sites/
-
-# Restart production
-docker compose restart
+sudo ./scripts/restore.sh list            # off-server versions
+sudo ./scripts/restore.sh prod latest     # restore the database and photos
 ```
+
+Site files are not in the backup. Restore those with git (Option 1).
 
 ---
 
