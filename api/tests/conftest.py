@@ -8,7 +8,6 @@ This file provides shared test infrastructure:
 - Authentication token helpers
 """
 
-import asyncio
 import os
 import tempfile
 
@@ -23,14 +22,6 @@ from httpx import AsyncClient, ASGITransport
 from api.main import app
 from api.database import get_db_connection, SCHEMA, run_migrations
 from api.routes.auth import hash_password, create_access_token
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """Create event loop for async tests"""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture
