@@ -17,7 +17,7 @@ Endpoints are defined in `api/routes/` (read them there; this file listing them 
 
 ### File Storage
 
-Variant naming and sizes live in `api/services/image_processor.py`; files are stored in the API container at `/app/assets/gallery/` and served via `/assets/gallery/<filename>`.
+Variant naming and sizes live in `api/services/image_processor.py`; files are stored in the API container at `/app/assets/gallery/` and served via `/assets/gallery/<filename>`: WebP variants to everyone, originals only to their signed-in owner. Never modify a stored original (ADR 0006).
 
 **Public Gallery Loading**:
 - Frontend fetches `/api/gallery/published?user_id=1` on page load

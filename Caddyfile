@@ -23,10 +23,15 @@ hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {
@@ -86,10 +91,15 @@ liam.hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {
@@ -158,10 +168,15 @@ adrian.hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {

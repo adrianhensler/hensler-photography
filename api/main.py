@@ -159,7 +159,6 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 # Mount static files and templates
 app.mount("/static", StaticFiles(directory="api/static"), name="static")
-app.mount("/assets/gallery", StaticFiles(directory="/app/assets/gallery"), name="gallery")
 templates = Jinja2Templates(directory="api/templates")
 
 
@@ -384,6 +383,7 @@ async def admin_upload(request: Request, current_user: User = Depends(get_curren
 from api.routes.ingestion import router as ingestion_router
 from api.routes.auth import router as auth_router
 from api.routes.gallery import router as gallery_router
+from api.routes.gallery_files import router as gallery_files_router
 from api.routes.photographer import router as photographer_router
 from api.routes.analytics import router as analytics_router
 from api.routes.users import router as users_router
@@ -392,6 +392,7 @@ from api.routes.photo_page import router as photo_page_router
 app.include_router(ingestion_router)
 app.include_router(auth_router)
 app.include_router(gallery_router)
+app.include_router(gallery_files_router)
 app.include_router(photographer_router)
 app.include_router(analytics_router)
 app.include_router(users_router)

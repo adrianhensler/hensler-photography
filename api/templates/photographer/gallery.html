@@ -1341,6 +1341,18 @@
 
         const rowMenu = document.getElementById('rowMenu');
 
+        // The file exactly as uploaded; the server sends it only to its owner
+        function downloadOriginal(imageId) {
+            const image = allImages.find(img => img.id === imageId);
+            if (!image) return;
+            const link = document.createElement('a');
+            link.href = `/assets/gallery/${encodeURIComponent(image.filename)}`;
+            link.download = '';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+
         function closeRowMenu() {
             rowMenu.hidden = true;
             rowMenu.innerHTML = '';
@@ -1366,6 +1378,7 @@
             rowMenu.innerHTML = `
                 <button type="button" class="menu-item" role="menuitem" data-menu-action="edit">Edit</button>
                 <button type="button" class="menu-item" role="menuitem" data-menu-action="fullscreen">View full screen</button>
+                <button type="button" class="menu-item" role="menuitem" data-menu-action="download">Download original</button>
                 <button type="button" class="menu-item" role="menuitem" data-menu-action="toggle-exif">${escapeHtml(exifLabel)}</button>
                 <div class="menu-divider"></div>
                 <button type="button" class="menu-item menu-item-danger" role="menuitem" data-menu-action="delete">Delete</button>
@@ -1401,6 +1414,9 @@
                     break;
                 case 'fullscreen':
                     openFullscreen(imageId);
+                    break;
+                case 'download':
+                    downloadOriginal(imageId);
                     break;
                 case 'toggle-exif':
                     toggleEXIF(imageId);

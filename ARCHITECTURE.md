@@ -347,7 +347,8 @@ application currently reads or writes them.
 **Backend API** (mounted on the same origin as the pages that call it):
 - `/api/auth/*`, `/api/images/*`, `/api/photographer/*`, `/api/gallery/*`,
   `/api/analytics/*`, `/api/users/*`, `/api/track`
-- `/assets/gallery/*` → Static file serving of originals + WebP variants
+- `/assets/gallery/*.webp` → Public photo variants
+- `/assets/gallery/*` (originals) → Only for their signed-in owner, via the API (ADR 0006)
 
 **Gallery Assets** (served via Caddy reverse proxy to the API container in
 production; same path structure in dev):
@@ -471,7 +472,7 @@ independently protected server-side regardless of what the UI renders.
 - HTML routes for `/admin`, `/admin/upload`, `/manage`, `/manage/upload`,
   `/manage/gallery`, `/manage/analytics`, `/manage/settings`, `/admin/login`,
   `/manage/login`
-- Static file mounts: `/static` (CSS/JS), `/assets/gallery` (images)
+- Static file mount: `/static` (CSS/JS); photo files in `api/routes/gallery_files.py`
 - Includes all routers from `api/routes/`
 
 **Routers** (`app.include_router(...)` in `api/main.py`):
