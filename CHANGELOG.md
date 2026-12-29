@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - Unused code: the `/api/photographer/*` routes, the old `/admin/upload` page (it now
-  opens `/manage/upload`), and the proxy settings and open port 4001 for a retired project
+  opens `/manage/upload`), and the old port 4001 address for GPT Researcher, which led nowhere
 - Outdated guides and unused images. Testing is now in `DEVELOPMENT.md`; deploying
   and rolling back are in `docs/guides/OPERATIONS.md`; open work is in `docs/TODO.md`
 
@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resetting a password from the command line signs out existing sessions
 - CSRF tokens carry a digest of the session instead of the session token
 - Upgraded FastAPI/Starlette, Jinja2, PyJWT and Caddy (now pinned to an exact version)
+- Upgraded python-dotenv, pytest and pytest-asyncio to clear security alerts
 
 ### Added
 - **Off-server backups**: nightly encrypted versions in Backblaze B2, a working
