@@ -15,6 +15,7 @@ to the current address, so every link that was ever shared keeps working.
 
 import re
 from datetime import datetime
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -33,6 +34,22 @@ PORTFOLIO_HOST = re.compile(r"^([a-z0-9-]+)\.hensler\.photography(:\d+)?$")
 
 # Display variant, best first (sizes from api/services/image_processor.py)
 VARIANT_PREFERENCE = ("large", "medium", "full", "thumbnail")
+
+
+# Who takes print inquiries, by subdomain. Only addresses already published
+# on that photographer's own site belong here: never users.email, which is
+# a private sign-in address.
+PRINT_CONTACTS = {"adrian": "adrianhensler@gmail.com"}
+
+
+def _print_inquiry(subdomain: str, title: str, page_url: str):
+    """Email address and a mailto link naming the photo, or None."""
+    email = PRINT_CONTACTS.get(subdomain)
+    if not email:
+        return None
+    subject = quote(f"Print inquiry: {title}", safe="")
+    body = quote(f"I'd like to ask about a print of this photo:\r\n{page_url}\r\n", safe="")
+    return {"email": email, "href": f"mailto:{email}?subject={subject}&body={body}"}
 
 
 async def _load_photographer(subdomain: str):
@@ -192,5 +209,6 @@ async def photo_page(request: Request, key: str):
             "page_url": page_url,
             "og_image": f"{base_url}{photo['image_url']}",
             "description": description,
+            "print_inquiry": _print_inquiry(match.group(1), photo["title"], page_url),
         },
     )

@@ -10,15 +10,14 @@ in [roadmap-sales.md](roadmap-sales.md). Remove items when they ship: the
 - [ ] **Disk space**: the server disk is 84% full, past the 70% point set for
       considering object storage. See what is using it, then clean up or move photos
 - [ ] **Two-step sign-in** for the console
-- [ ] **Review the AI drafts**: most published photos still have unreviewed AI text,
-      and none are featured, so the slideshow shows everything
+- [ ] **Choose the selection** (Adrian): feature 20 to 24 photos and review their text.
+      The site opens with them once 12 are featured; until then it shows everything
 
 ## Next
 
 - [ ] **Link previews**: Liam's page has no `og:image`, Adrian's is a relative
       address (it must be a full one), and neither has `twitter:card`
 - [ ] **Search engines**: no `robots.txt` or sitemap for the photo pages
-- [ ] **Ask about a print** link on each photo page (stage 2 of the sales roadmap)
 - [ ] **Sample photos in CI**: about a third of the browser tests are skipped there
       because the database is empty
 - [ ] **Change password page**: the API supports it, but the console has no form

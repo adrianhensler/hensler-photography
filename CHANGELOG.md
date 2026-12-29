@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and rolling back are in `docs/guides/OPERATIONS.md`; open work is in `docs/TODO.md`
 
 ### Fixed
+- Captions in the lightbox were nearly invisible on phones (dark text on black)
 - `DATABASE.md` named the production database volume in its steps for resetting dev
 
 ### Testing
@@ -30,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded python-dotenv, pytest and pytest-asyncio to clear security alerts
 
 ### Added
+- **Selection**: once 12 photos are featured, the public gallery opens with them, large and
+  one at a time, with every photo one click away (ADR 0007)
+- **Ask about a print** on Adrian's photo pages, counted per photo, and a link from the
+  lightbox to the photo's page
 - **Off-server backups**: nightly encrypted versions in Backblaze B2, a working
   restore script, and backup tests in CI
 - **Browse/Refine discovery mode toggle** — two-mode gallery UX: Browse (curated,

@@ -6,17 +6,26 @@ showcase goal (ADR 0004). The AI-showcase goal applies too: the sales
 path is built in the open like everything else, and AI-drafted text on a
 page someone might buy from is reviewed first.
 
-Last reviewed: 2026-09-28.
+Last reviewed: 2026-12-29.
 
 ## Where things stand
 
 | Piece | State |
 |---|---|
-| Print inquiries | A mailto link on the About page (`sites/adrian/about.html`, `#print-inquiry`). Clicks are already tracked as `inquiry_click` events (`surface: about_prints`) through `/api/track`; 2 recorded so far. No inquiry form, and nothing ties an inquiry to a specific photo. |
+| Print inquiries | A mailto link on the About page (`sites/adrian/about.html`, `#print-inquiry`). "Ask about a print" on each of Adrian's photo pages opens an email naming the photo. Clicks are tracked as `inquiry_click` events (`surface: about_prints` or `photo_page`, the latter with the photo's id). No inquiry form. |
 | Per-image pages | Built at `/photo/{id}` (server-rendered, with link-preview tags) and used by the Share button. Addresses from photographer-approved titles are next; until then pages use the image id, which never changes. |
 | Sale flag | `images.available_for_sale` exists, defaults to 0, and nothing sets or reads it yet. |
 | Products and orders | `products` (image, type, size, `price_cents`) and `orders` (Stripe payment id, email, shipping address, status) tables exist in `api/database.py` with no routes using them. |
 | Print quality | Upload computes recommended print sizes from resolution (300 and 200 DPI). Not stored or shown publicly. |
+
+## Direction (Adrian, 2026-12-29)
+
+- Sell from the **selection** (ADR 0007): photos he chose, with reviewed text.
+- **Halifax area:** he prints and delivers himself.
+- **Rest of Canada:** priced in Canadian dollars, shipped by a print lab.
+- **United States:** priced in US dollars, shipped straight from a lab. Settle who
+  pays duty first, or use a lab that prints in the US.
+- **Calendars** too, once a lab and a margin are settled.
 
 ## Stage 2: permalinks and inquiries
 
@@ -25,11 +34,11 @@ Goal: find out whether anyone wants a print, at near-zero build cost.
 1. **`/photo/{slug}` pages** on each portfolio site: the image large, its
    reviewed title and caption, EXIF when shared, and a clear "Prints
    available: ask about this photo" action. Good for sharing and search.
-2. **Inquiry that names the photo.** The action pre-fills the photo's
+2. **Inquiry that names the photo.** Done 2026-12-29. The action pre-fills the photo's
    title and permalink (mailto first, a small form later if volume
    warrants), so every inquiry says which image it's about.
-3. **Count it per photo.** Reuse the existing `inquiry_click` event with an
-   `image_id` and a `surface: permalink`, so demand is visible per photo and
+3. **Count it per photo.** Done 2026-12-29. The existing `inquiry_click` event
+   carries an `image_id` and `surface: photo_page`, so demand is visible per photo and
    per photographer rather than only as About-page clicks.
 4. **Review before it sells.** A photo offered for sale should have no
    unreviewed text (the gallery manager's "Needs review" filter).

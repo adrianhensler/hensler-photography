@@ -3,15 +3,18 @@
  * Used by both adrian.hensler.photography and liam.hensler.photography
  *
  * Visitor-first design: a full-bleed hero slideshow, one category row,
- * and a justified grid that preserves aspect ratios. All curation
- * (featured flags, publishing) happens in the management console; the
- * only public control is the category filter, synced to ?category= in
- * the URL. The photo open in the lightbox is mirrored to ?photo=<id>, so
+ * and the photos. All curation (featured flags, publishing) happens in
+ * the management console. Once enough photos are featured, visitors land
+ * on that selection, shown large and one at a time (ADR 0007); everything
+ * else is a justified grid that preserves aspect ratios. The category row
+ * is the only public control, synced to ?category= and ?view=all in the
+ * URL. The photo open in the lightbox is mirrored to ?photo=<id>, so
  * every photo has a link a visitor can share (see sharePhoto()).
  *
  * DEPENDENCIES:
  * - GLightbox (self-hosted at /shared/vendor/glightbox/)
- * - window.GALLERY_CONFIG = { userId: 1, siteName: 'Adrian Hensler' }
+ * - window.GALLERY_CONFIG = { userId: 1, siteName: 'Adrian Hensler' },
+ *   plus prints: true when the photographer takes print inquiries
  * - HTML elements: #slideshow, #gallery-grid; optional #category-nav
  */
 
@@ -25,10 +28,18 @@
   // a collection; everything below the threshold lives under "all"
   const MIN_CATEGORY_COUNT = 3;
 
+  // Featured photos needed before they become the opening view. Below this
+  // the page would look sparse, so visitors get every photo instead.
+  const MIN_SELECTION_COUNT = 12;
+
+  // Same wording as the photo page's note (api/routes/photo_page.py)
+  const TITLE_AI_NOTE = 'Title drafted by AI, not yet reviewed.';
+
   // ===== STATE =====
   let galleryData = [];        // full published dataset, API order
   let renderedData = [];       // subset currently rendered in the grid
-  let activeCategory = null;   // null = all
+  let activeCategory = null;   // null = no category filter
+  let showSelection = false;   // the featured selection, instead of the grid
   let galleryLightbox = null;
   let lightboxInitPromise = null;
   let lightboxOpenTime = null;
@@ -69,7 +80,7 @@
     let description = '';
 
     if (imageData.caption) {
-      description += `<p style="margin: 0 0 0.75rem 0; color: #1a1a1a; font-size: 0.95rem; line-height: 1.5;">${escapeHtml(imageData.caption)}</p>`;
+      description += `<p class="photo-caption" style="margin: 0 0 0.75rem 0; font-size: 0.95rem; line-height: 1.5;">${escapeHtml(imageData.caption)}</p>`;
       // Honest, quiet provenance (ADR 0004): shown until a person edits or
       // approves the caption in the management console.
       if (imageData.ai_disclosure && imageData.ai_disclosure.caption) {
@@ -92,11 +103,11 @@
       if (exif.iso) exifParts.push(`ISO ${escapeHtml(exif.iso)}`);
 
       if (exifParts.length > 0) {
-        description += `<p style="margin: 0.5rem 0 0 0; font-size: 0.85rem; color: #666; font-family: 'SF Mono', 'Monaco', 'Consolas', monospace; letter-spacing: 0.02em;">${exifParts.join(' · ')}</p>`;
+        description += `<p class="photo-detail" style="margin: 0.5rem 0 0 0; font-size: 0.85rem; font-family: 'SF Mono', 'Monaco', 'Consolas', monospace; letter-spacing: 0.02em;">${exifParts.join(' · ')}</p>`;
       }
 
       if (exif.location) {
-        description += `<p style="margin: 0.5rem 0 0 0; font-size: 0.85rem; color: #666;">📍 ${escapeHtml(exif.location)}</p>`;
+        description += `<p class="photo-detail" style="margin: 0.5rem 0 0 0; font-size: 0.85rem;">📍 ${escapeHtml(exif.location)}</p>`;
       }
     }
 
@@ -113,10 +124,18 @@
       description += `<p style="margin: 0.6rem 0 0 0; font-size: 0.78rem; color: #999; letter-spacing: 0.03em;">${metaParts.join(' · ')}</p>`;
     }
 
+    const pageLabel = config.prints ? 'Photo page and prints' : 'Photo page';
+    description += `<p style="margin: 0.9rem 0 0 0; font-size: 0.85rem;"><a href="${escapeHtml(photoPagePath(imageData))}" class="photo-page-link">${pageLabel}</a></p>`;
+
     return description;
   }
 
   // ===== GALLERY GRID =====
+
+  function imageRatio(imageData) {
+    return Number(imageData.aspect_ratio) ||
+      (imageData.width && imageData.height ? imageData.width / imageData.height : 1.5);
+  }
 
   /**
    * Create a gallery item <a> element sized for the justified grid
@@ -125,8 +144,7 @@
    * @returns {HTMLElement} - <a> element ready to append to grid
    */
   function createGalleryItem(imageData, index) {
-    const ratio = Number(imageData.aspect_ratio) ||
-      (imageData.width && imageData.height ? imageData.width / imageData.height : 1.5);
+    const ratio = imageRatio(imageData);
 
     const link = document.createElement('a');
     link.href = imageData.large_url || `/assets/gallery/${imageData.filename}`;
@@ -167,6 +185,70 @@
     return link;
   }
 
+  // The featured photos, or none when there are too few to open with
+  function getSelection() {
+    const featured = galleryData.filter(img => img.featured);
+    return featured.length >= MIN_SELECTION_COUNT ? featured : [];
+  }
+
+  // One large photo with its title, for the selection. The size limits keep
+  // it inside the window and never larger than the image file.
+  function createSelectionItem(imageData, index) {
+    const figure = document.createElement('figure');
+    figure.className = 'selection-item';
+
+    const link = createGalleryItem(imageData, index);
+    const ratio = imageRatio(imageData);
+    const maxWidth = Math.min(1200, imageData.width || 1200);
+    link.style.width = `min(100%, ${maxWidth}px, calc(78vh * ${ratio}))`;
+
+    const img = link.querySelector('img');
+    if (imageData.medium_url && imageData.large_url) {
+      img.srcset = `${imageData.medium_url} 800w, ${imageData.large_url} 1200w`;
+      img.sizes = `min(100vw, ${maxWidth}px, calc(78vh * ${ratio}))`;
+    }
+    img.src = imageData.large_url || imageData.medium_url || img.src;
+    figure.appendChild(link);
+
+    if (imageData.title) {
+      const caption = document.createElement('figcaption');
+      const title = document.createElement('a');
+      title.href = photoPagePath(imageData);
+      title.textContent = imageData.title;
+      caption.appendChild(title);
+      // Honest, quiet provenance (ADR 0004)
+      if (imageData.ai_disclosure && imageData.ai_disclosure.title) {
+        const note = document.createElement('p');
+        note.className = 'ai-note';
+        note.textContent = TITLE_AI_NOTE;
+        caption.appendChild(note);
+      }
+      figure.appendChild(caption);
+    }
+    return figure;
+  }
+
+  // Closes the selection: the way on to everything else
+  function createAllPhotosLink() {
+    const paragraph = document.createElement('p');
+    paragraph.className = 'all-photos';
+    const link = document.createElement('a');
+    link.href = '?view=all';
+    link.textContent = `see all ${galleryData.length} photos`;
+    link.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;  // let new tabs open
+      e.preventDefault();
+      trackCategoryChoice('all');
+      filterByCategory(null);
+      const gallery = document.querySelector('.gallery');
+      if (gallery) gallery.scrollIntoView();
+      const active = document.querySelector('.category-link.active');
+      if (active) active.focus({ preventScroll: true });
+    });
+    paragraph.appendChild(link);
+    return paragraph;
+  }
+
   function renderGallery() {
     const grid = document.getElementById('gallery-grid');
     if (!grid) {
@@ -174,15 +256,22 @@
       return;
     }
 
-    renderedData = activeCategory
-      ? galleryData.filter(img => img.category === activeCategory)
-      : galleryData;
+    if (showSelection) {
+      renderedData = getSelection();
+    } else {
+      renderedData = activeCategory
+        ? galleryData.filter(img => img.category === activeCategory)
+        : galleryData;
+    }
 
     grid.innerHTML = '';
+    grid.classList.toggle('is-selection', showSelection);
+    const createItem = showSelection ? createSelectionItem : createGalleryItem;
     const fragment = document.createDocumentFragment();
     renderedData.forEach((imageData, index) => {
-      fragment.appendChild(createGalleryItem(imageData, index));
+      fragment.appendChild(createItem(imageData, index));
     });
+    if (showSelection) fragment.appendChild(createAllPhotosLink());
     grid.appendChild(fragment);
 
     revealItems();
@@ -446,11 +535,16 @@
     updateURL({ mode: 'replace' });
   }
 
+  // The photo's own page: its approved address, else its id. Both keep
+  // working if the address changes later.
+  function photoPagePath(imageData) {
+    return imageData.page_path || `/photo/${imageData.id}`;
+  }
+
   // Shared links go to the photo's own page, which link previews can read
-  // (the gallery page can't show a per-photo preview): its approved address,
-  // else its id. Both keep working if the address changes later.
+  // (the gallery page can't show a per-photo preview)
   function photoShareURL(imageData) {
-    return `${window.location.origin}${imageData.page_path || `/photo/${imageData.id}`}`;
+    return `${window.location.origin}${photoPagePath(imageData)}`;
   }
 
   // Same chrome as the fullscreen toggle; injected once per lightbox open
@@ -653,55 +747,78 @@
       .map(([category]) => category);
   }
 
+  // site is the current page's own hostname, not document.referrer (which
+  // is the page the visitor arrived FROM and would be wrong for anyone
+  // reaching the gallery from an external site)
+  function trackCategoryChoice(category) {
+    trackEvent('category_filter', null, { category, site: window.location.hostname });
+  }
+
   function renderCategoryNav() {
     const nav = document.getElementById('category-nav');
     if (!nav) return;
 
-    const categories = getPublicCategories();
-
+    const hasSelection = getSelection().length > 0;
+    const publicCategories = getPublicCategories();
     // A single category (or none) doesn't warrant navigation
-    if (categories.length < 2) {
+    const categories = publicCategories.length < 2 ? [] : publicCategories;
+
+    if (!hasSelection && categories.length === 0) {
       nav.hidden = true;
       return;
     }
 
     nav.innerHTML = '';
-    const makeButton = (label, category) => {
+    const makeButton = (label, isActive, onSelect) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'category-link';
       button.textContent = label;
-      const isActive = activeCategory === category;
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-pressed', String(isActive));
       button.addEventListener('click', () => {
-        // site is the current page's own hostname, not document.referrer
-        // (which is the page the visitor arrived FROM and would be wrong
-        // for anyone reaching the gallery from an external site)
-        trackEvent('category_filter', null, { category: category || 'all', site: window.location.hostname });
-        filterByCategory(category);
+        trackCategoryChoice(label);
+        onSelect();
       });
       return button;
     };
 
-    nav.appendChild(makeButton('all', null));
-    categories.forEach(category => nav.appendChild(makeButton(category, category)));
+    if (hasSelection) {
+      nav.appendChild(makeButton('selected', showSelection, openSelection));
+    }
+    nav.appendChild(makeButton('all', !showSelection && !activeCategory, () => filterByCategory(null)));
+    categories.forEach(category => {
+      nav.appendChild(makeButton(category, activeCategory === category, () => filterByCategory(category)));
+    });
     nav.hidden = false;
   }
 
+  // Shows the grid: one category, or every photo when category is null
   function filterByCategory(category, options = {}) {
     const { historyMode = 'push' } = options;
     activeCategory = category || null;
+    showSelection = false;
 
     renderGallery();
     renderCategoryNav();
     updateURL({ mode: historyMode });
   }
 
+  function openSelection() {
+    activeCategory = null;
+    showSelection = true;
+
+    renderGallery();
+    renderCategoryNav();
+    updateURL();
+  }
+
   function buildFilterURL() {
     const params = new URLSearchParams();
     if (activeCategory) {
       params.set('category', activeCategory);
+    } else if (!showSelection && getSelection().length > 0) {
+      params.set('view', 'all');  // the bare address opens the selection
     }
     if (activePhotoId) {
       params.set('photo', activePhotoId);
@@ -739,6 +856,10 @@
         console.warn('Invalid or non-public category from URL:', requested);
       }
     }
+
+    // Any explicit request for the grid wins; the selection is the default
+    const wantsGrid = params.has('category') || params.get('view') === 'all';
+    showSelection = !wantsGrid && getSelection().length > 0;
 
     renderGallery();
     renderCategoryNav();
