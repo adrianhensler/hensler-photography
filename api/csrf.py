@@ -4,9 +4,9 @@ CSRF (Cross-Site Request Forgery) protection for Hensler Photography API
 Implements token-based CSRF protection for all state-changing operations.
 """
 
-from fastapi import Request, HTTPException, Depends
+from fastapi import Request, HTTPException
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-import os
+import hashlib
 from typing import Optional
 
 from api.logging_config import get_logger
@@ -22,6 +22,19 @@ CSRF_TOKEN_EXPIRY = 3600  # 1 hour in seconds
 serializer = URLSafeTimedSerializer(CSRF_SECRET_KEY, salt="csrf-token")
 
 
+def _session_binding(session_data: Optional[str]) -> str:
+    """
+    What a token carries to tie it to a session.
+
+    A digest, never the session JWT: tokens are signed but not encrypted and
+    are embedded in pages, so the JWT would be readable by page scripts
+    despite its httpOnly cookie.
+    """
+    if not session_data:
+        return "csrf-token"
+    return hashlib.sha256(session_data.encode()).hexdigest()
+
+
 def generate_csrf_token(session_data: Optional[str] = None) -> str:
     """
     Generate a CSRF token.
@@ -32,9 +45,7 @@ def generate_csrf_token(session_data: Optional[str] = None) -> str:
     Returns:
         URL-safe CSRF token string
     """
-    # Use session data if provided, otherwise use a default value
-    payload = session_data or "csrf-token"
-    token = serializer.dumps(payload)
+    token = serializer.dumps(_session_binding(session_data))
     logger.debug(f"Generated CSRF token (session-bound: {session_data is not None})")
     return token
 
@@ -58,9 +69,7 @@ def validate_csrf_token(token: str, session_data: Optional[str] = None) -> bool:
         # Enforce session binding: a token minted for one session (or for no
         # session) is not valid for another. Without this check, any visitor
         # could mint a signed token and replay it against a victim's session.
-        # Never log the values themselves; the payload is the session JWT.
-        expected = session_data or "csrf-token"
-        if payload != expected:
+        if payload != _session_binding(session_data):
             logger.warning("CSRF token session mismatch")
             return False
 
@@ -167,7 +176,7 @@ def add_csrf_token_to_context(request: Request, context: dict) -> dict:
     Usage:
         context = {"request": request, "user": user}
         context = add_csrf_token_to_context(request, context)
-        return templates.TemplateResponse("page.html", context)
+        return templates.TemplateResponse(request, "page.html", context)
 
     Args:
         request: FastAPI request object

@@ -198,3 +198,22 @@ async def test_change_password_requires_csrf(client):
         headers={"Cookie": f"session_token={token}"},
     )
     assert response.status_code == 403
+
+
+def test_csrf_token_does_not_reveal_the_session():
+    """The token is embedded in pages, so it must not carry the session JWT."""
+    from api.csrf import serializer
+
+    session = create_access_token(make_user())
+    payload = serializer.loads(generate_csrf_token(session_data=session))
+    assert payload != session and session not in payload
+
+
+@pytest.mark.asyncio
+async def test_command_line_password_reset_revokes_sessions(client):
+    from api.cli_utils import set_user_password
+
+    headers = {"Cookie": f"session_token={create_access_token(make_user())}"}
+    assert (await client.get("/api/auth/me", headers=headers)).status_code == 200
+    assert await set_user_password("adrian", "A-Fresh-Passw0rd!")
+    assert (await client.get("/api/auth/me", headers=headers)).status_code == 401

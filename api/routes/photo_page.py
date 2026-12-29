@@ -24,7 +24,7 @@ from api.database import get_db_connection
 from api.services.photo_address import photo_path
 
 router = APIRouter(tags=["photo-page"])
-templates = Jinja2Templates(directory="api/templates", autoescape=True)
+templates = Jinja2Templates(directory="api/templates")
 
 # Portfolio hosts only (the hub has no photo pages), optionally with the
 # dev stack's port. Absolute URLs in the page are built from this match,
@@ -124,7 +124,7 @@ def _ai_note(title_unreviewed: bool, caption_unreviewed: bool):
 def _render(request: Request, context: dict, status_code: int = 200):
     context["request"] = request
     context["year"] = datetime.now().year
-    response = templates.TemplateResponse("public/photo.html", context, status_code=status_code)
+    response = templates.TemplateResponse(request, "public/photo.html", context, status_code=status_code)
     response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
     return response
 

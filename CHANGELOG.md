@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — candidate for v2.2.0
 
+### Security
+- Original photo files can be downloaded only by their signed-in owner, from
+  **Download original** in the gallery manager; visitors get the WebP versions (ADR 0006)
+- Hidden files, Markdown notes and `README.txt` in the site folders are no longer served
+- The API runs as an unprivileged user, without `--reload`
+- Resetting a password from the command line signs out existing sessions
+- CSRF tokens carry a digest of the session instead of the session token
+- Upgraded FastAPI/Starlette, Jinja2, PyJWT and Caddy (now pinned to an exact version)
+
 ### Added
 - **Off-server backups**: nightly encrypted versions in Backblaze B2, a working
   restore script, and backup tests in CI

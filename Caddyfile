@@ -23,10 +23,15 @@ hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {
@@ -36,7 +41,10 @@ hensler.photography {
   # Serve static site files
   handle {
     root * /srv/sites/main
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
@@ -83,10 +91,15 @@ liam.hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {
@@ -96,13 +109,19 @@ liam.hensler.photography {
   # Shared gallery filtering assets
   handle /shared/* {
     root * /srv/sites
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   # Serve static site files
   handle {
     root * /srv/sites/liam
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
@@ -149,10 +168,15 @@ adrian.hensler.photography {
     reverse_proxy api:8000
   }
 
-  # Gallery assets (uploaded images from database)
-  handle /assets/gallery/* {
+  # Public photo files: the WebP variants only
+  handle /assets/gallery/*.webp {
     root * /srv
     file_server
+  }
+
+  # Originals: the API sends them only to their signed-in owner (ADR 0006)
+  handle /assets/gallery/* {
+    reverse_proxy api:8000
   }
 
   handle /healthz {
@@ -162,14 +186,20 @@ adrian.hensler.photography {
   # Shared gallery filtering assets
   handle /shared/* {
     root * /srv/sites
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   # Serve static site files (with clean URLs for /about etc.)
   handle {
     root * /srv/sites/adrian
     try_files {path} {path}.html {path}/index.html
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
