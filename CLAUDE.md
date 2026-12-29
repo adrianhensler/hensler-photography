@@ -143,107 +143,11 @@ Canonical names — use these instead of ad-hoc alternatives:
 
 Python/FastAPI backend for image management on the same port as the static sites (routes in `api/main.py` and `api/routes/`; stack and dependencies in `api/requirements.txt`; database schema in DATABASE.md).
 
-### Admin Interface Features
+Console page setup, validation, file storage and commands: `api/CLAUDE.md`. Read it before backend or `/manage` work.
 
-**Upload** (`/manage/upload`): Drag-and-drop, batch upload (max 3 concurrent), auto AI metadata, EXIF extraction, editable technical fields.
+## Frontend: Public Gallery
 
-**Gallery Management** (`/manage/gallery`): View/filter/search images, edit all metadata, re-extract EXIF (free), regenerate AI metadata (~$0.01), publish/unpublish, mark featured, delete.
-
-**Analytics Dashboard** (`/manage/analytics`): Engagement metrics (views, visitors, clicks, CTR), 7/30/90-day timeline chart, top images by impressions/clicks/views, category breakdown, scroll depth analysis (25/50/75/100%), average viewing duration.
-
-**Settings** (`/manage/settings`): Account profile, theme, password, public portfolio settings.
-
-### Management Interface Architecture
-
-All `/manage/*` pages use shared template inheritance.
-
-**Core Components**:
-- **Base Template**: `api/templates/photographer/base.html`
-  - Dark theme default with localStorage persistence, FOUC-prevention inline script
-  - Jinja blocks: `page_title`, `head_scripts`, `styles`, `content`, `scripts`
-- **Shared Header**: `api/templates/photographer/_header.html`
-  - Nav with active page detection, theme toggle, user dropdown, admin console link
-  - Requires `request` object in template context
-- **Shared Styles**: `api/static/css/manage-shell.css`
-- **Shared JS**: `api/static/js/manage-header.js`
-- **CSS Variables**: `api/static/css/variables.css` (theme colors, `--avatar-gradient`, state colors)
-
-**Navigation Order**: Dashboard → Gallery → Upload → Analytics
-
-**Adding New Management Pages**:
-1. Create template extending `photographer/base.html`
-2. Add route to `api/main.py` (pass `request` in context for nav detection)
-3. Add nav link to `api/templates/photographer/_header.html`
-
-### API Endpoints and Validation
-
-Endpoints are defined in `api/routes/` (read them there; this file listing them has gone stale twice). Metadata formats on save are enforced by the Pydantic validators in `api/models.py` — camera-reported values are ground truth, so validators must accept everything real cameras emit (see PRs #71/#72). Note the asymmetry: ingest stores EXIF unvalidated, saves re-validate.
-
-### File Storage
-
-Variant naming and sizes live in `api/services/image_processor.py`; files are stored in the API container at `/app/assets/gallery/` and served via `/assets/gallery/<filename>`.
-
-**Public Gallery Loading**:
-- Frontend fetches `/api/gallery/published?user_id=1` on page load
-- Browser uses responsive srcset: thumbnails for grid, large for lightbox
-- Native lazy loading; 10-20x faster than loading originals
-
-### Gallery Filtering & URL Synchronization
-
-- **Category row is the only public filter**: `?category=wildlife`; "all" (no param) is the default
-- A category earns a public link only with ≥ 3 published images; the row hides entirely below 2 qualifying categories
-- Category state synced to URL; browser history (back/forward) supported
-- URL categories are validated against known database values (XSS protection); invalid values fall back to all
-- Hero slideshow is independent of the category filter: featured images when ≥ 3 exist, otherwise all published
-- Tags are lightbox metadata only — never public filter controls
-
-### Environment Variables
-
-Required in `docker-compose.local.yml`:
-```yaml
-environment:
-  DATABASE_PATH: /data/gallery.db
-  ANTHROPIC_API_KEY: sk-ant-...
-  JWT_SECRET_KEY: dev-secret-...
-```
-
-### Backend Commands
-
-```bash
-# Initialize database
-cd /opt/dev/hensler_photography
-docker compose -p hensler_test exec api python -m api.database
-
-# Check API logs
-docker compose -p hensler_test logs api --tail 50
-
-# Restart API only
-docker compose -p hensler_test restart api
-
-# Query database
-docker compose -p hensler_test exec api python -c "
-from api.database import get_db
-conn = get_db().__enter__()
-for row in conn.execute('SELECT id, title, published FROM images WHERE user_id = 1').fetchall():
-    print(dict(row))
-"
-```
-
-## Frontend: Public Gallery Architecture
-
-Both portfolio sites share the same visitor-first page structure:
-hero → category row → justified grid → about/contact → footer.
-
-- **Entry points**: `sites/adrian/index.html`, `sites/liam/index.html`
-- **Gallery logic**: `sites/shared/gallery.js` (IIFE module, ~670 lines)
-- **API-driven**: Gallery loads from `/api/gallery/published?user_id=N` on page load
-- **Responsive images**: srcset with WebP variants (400px/800px/1200px)
-- **Hero**: full-bleed slideshow (~82vh, `object-fit: cover`), ghost-typography title overlaid, deterministic first slide, auto-cycles 5s, pauses on hover, skeleton shimmer while loading
-- **Ghost typography**: Playfair Display, 300 weight, lowercase, overlaid on the hero
-- **Gallery grid**: justified flexbox rows sized by API `aspect_ratio` (thumbnail/medium srcset); stacks full-width below 640px
-- **Lightbox**: GLightbox (self-hosted at `sites/shared/vendor/glightbox/` — production CSP blocks CDNs) using large (1200px) variants; shows title, caption, EXIF-when-shared, category/tag metadata
-- **Analytics**: Tracks impressions, clicks, views, scroll depth, duration
-- **No frameworks**: Pure vanilla HTML/CSS/JS, no build process
+Structure and gallery.js notes: `sites/CLAUDE.md`. Read it before changing the public gallery.
 
 **When making changes**:
 - Preserve aspect ratios in gallery (hard requirement)
@@ -252,12 +156,7 @@ hero → category row → justified grid → about/contact → footer.
 - Test slideshow cycling and manual navigation
 - Verify responsive breakpoints (mobile, tablet, desktop)
 - Check Network tab: WebP variants loading, `/api/track` events firing
-
-### Gallery.js Architecture
-
-**File**: `sites/shared/gallery.js` — IIFE module, used by both adrian and liam sites; its section comments map the module structure, and the analytics event names are defined inline.
-
-**Modifying gallery.js**: Changes affect both sites. Use DocumentFragment for batch DOM inserts. All user input (URL params, DB values) must be escaped.
+- Tags are lightbox metadata only — never public filter controls
 
 ## Critical Architecture Decisions
 
@@ -352,10 +251,6 @@ npm run test:ui
 npx playwright test --debug tests/sites.spec.js
 ```
 
-**Test credentials** (development):
-- Login: `https://adrian.hensler.photography:8080/admin/login`
-- Username: `adrian` / Password: see DATABASE.md
-
 ## Adding a New Site
 
 1. Create `sites/foo/` with `index.html` and `assets/`
@@ -370,15 +265,6 @@ npx playwright test --debug tests/sites.spec.js
    }
    ```
 4. Test at `http://localhost:8080/foo` before deploying
-
-## Custom Agents
-
-Project-specific agents in `.claude/agents/`:
-
-- **web-design-critic** — Photography portfolio design review (UX, visual hierarchy, modern trends)
-- **modern-css-developer** — Vanilla HTML/CSS/JS implementation, accessibility, responsive design
-- **expert-code-reviewer** — Code quality, security, architecture (FastAPI, Python, HTML/CSS/JS, Docker)
-- **product-marketing-critic** — Product strategy, feature prioritization, go-to-market
 
 ## Backup
 
