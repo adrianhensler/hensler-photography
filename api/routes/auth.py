@@ -227,9 +227,7 @@ async def bump_token_version(user_id: int) -> int:
             "UPDATE users SET token_version = token_version + 1 WHERE id = ?", (user_id,)
         )
         await db.commit()
-        cursor = await db.execute(
-            "SELECT token_version FROM users WHERE id = ?", (user_id,)
-        )
+        cursor = await db.execute("SELECT token_version FROM users WHERE id = ?", (user_id,))
         row = await cursor.fetchone()
         return row[0] if row else 0
 
@@ -303,15 +301,6 @@ async def get_current_user(request: Request) -> User:
 
 
 # Optional authentication dependency (doesn't raise exception if not authenticated)
-async def get_current_user_optional(request: Request) -> Optional[User]:
-    """
-    Optional authentication dependency - returns None if not authenticated.
-    Useful for endpoints that work for both authenticated and anonymous users.
-    """
-    try:
-        return await get_current_user(request)
-    except HTTPException:
-        return None
 
 
 async def get_current_user_for_subdomain(request: Request) -> User:

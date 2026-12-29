@@ -10,7 +10,7 @@ from api.database import get_db_connection
 from api.logging_config import get_logger
 from datetime import datetime, timedelta
 import json
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 # Initialize logger
 logger = get_logger(__name__)
@@ -19,31 +19,11 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
-async def _verify_user_access(current_user: User, user_id: int):
-    """Verify user can access analytics for given user_id"""
-    if current_user.role == "admin":
-        return  # Admins can see all analytics
-
-    if current_user.id != user_id:
-        raise HTTPException(403, "Not authorized to view these analytics")
-
-
 def calc_trend(current_value: int, previous_value: int) -> float:
     """Calculate percentage change between two values."""
     if previous_value == 0:
         return 0 if current_value == 0 else 100
     return round(((current_value - previous_value) / previous_value) * 100, 1)
-
-
-def get_subdomain_filter(subdomain: Optional[str]) -> str:
-    """
-    Get SQL WHERE clause for filtering events by user and subdomain.
-
-    Filters both image-specific events (by user_id) and site-level events (by referrer subdomain).
-    """
-    return (
-        "((i.user_id = ? AND e.image_id IS NOT NULL) OR (e.image_id IS NULL AND e.referrer LIKE ?))"
-    )
 
 
 def get_photographer_filter(
@@ -92,8 +72,6 @@ async def get_analytics_overview(
     - photographer_only=True: Show only photographer's activity
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
     prev_since = since - timedelta(days=days)  # Previous period for comparison
     photographer_filter = get_photographer_filter(include_photographer, photographer_only)
@@ -222,8 +200,6 @@ async def get_analytics_highlights(
     session skew to keep insights grounded in collected data.
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
     prev_since = since - timedelta(days=days)
 
@@ -527,8 +503,6 @@ async def get_analytics_timeline(
     - photographer_only=True: Show only photographer's activity
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
     photographer_filter = get_photographer_filter(include_photographer, photographer_only)
 
@@ -680,8 +654,6 @@ async def get_top_images(
     Views = lightbox opens (full-screen views)
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
 
     # Map metric to event type
@@ -862,8 +834,6 @@ async def get_category_performance(
     Returns performance metrics for each category (nature, wildlife, portrait, etc.)
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
 
     try:
@@ -1075,8 +1045,6 @@ async def get_image_analytics(
     Returns engagement metrics and timeline for single image.
     """
     user_id = current_user.id
-    subdomain = current_user.subdomain or ""
-    subdomain_pattern = f"%{subdomain}.hensler.photography%"
     since = datetime.now() - timedelta(days=days)
 
     try:

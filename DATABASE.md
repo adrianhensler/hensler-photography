@@ -35,18 +35,14 @@ docker compose -p hensler_test -f docker-compose.local.yml up -d api
 3. Seeds initial data (admin user, photographer users)
 4. Ready to accept uploads
 
-### Manual Database Creation
+### Start Over in Development
 
-If you need to manually recreate the database:
+This deletes every photo record in the **dev** database. The dev volume starts
+with `hensler_test_`; `hensler_photography_gallery-data` is production's.
 
 ```bash
-# Stop containers
 docker compose -p hensler_test -f docker-compose.local.yml down
-
-# Remove database volume
-docker volume rm hensler_photography_gallery-data
-
-# Restart (will recreate database)
+docker volume rm hensler_test_gallery-data
 docker compose -p hensler_test -f docker-compose.local.yml up -d
 ```
 
@@ -158,7 +154,7 @@ CREATE TABLE ai_costs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,               -- FK to users.id
     operation TEXT NOT NULL,                -- 'analyze_image' or 'generate_tags'
-    model TEXT NOT NULL,                    -- 'claude-opus-4-20250514'
+    model TEXT NOT NULL,                    -- e.g. 'claude-sonnet-5-5'
     input_tokens INTEGER NOT NULL,          -- Tokens sent to API
     output_tokens INTEGER NOT NULL,         -- Tokens returned from API
     cost_usd REAL NOT NULL,                 -- Calculated cost in USD
@@ -170,8 +166,7 @@ CREATE TABLE ai_costs (
 ```
 
 **Cost Calculation:**
-- Input tokens: $15 per 1M tokens
-- Output tokens: $75 per 1M tokens
+- Rates per model are in `PRICING_PER_MTOK` (`api/services/claude_vision.py`)
 - Typical image analysis: ~$0.01 per image (Claude Sonnet 5.5, since 2026-10-15)
 
 **Usage Example:**
@@ -184,7 +179,7 @@ WHERE user_id = 1;
 
 ---
 
-#### `image_events` - Analytics tracking (planned)
+#### `image_events` - Analytics tracking
 
 ```sql
 CREATE TABLE image_events (
@@ -250,7 +245,7 @@ FROM ai_costs
 WHERE user_id = 1 AND operation = 'analyze_image';
 ```
 
-**Used by:** Future cost analytics dashboard
+**Used by:** nothing yet; for manual checks
 
 ---
 
@@ -265,52 +260,22 @@ WHERE user_id = 1
 ORDER BY created_at DESC;
 ```
 
-**Note:** Current implementation uses comma-separated tags. Future enhancement could normalize to a separate `tags` table with many-to-many relationship.
+**Note:** Tags are stored as comma-separated text.
 
 ---
 
 ## Database Migrations
 
-**Current Status:** No formal migration system implemented.
-
-**Schema Changes:**
-1. Stop API container
-2. Manually ALTER TABLE or recreate database
-3. Update `api/database.py` schema
-4. Restart API container
-
-**Future Enhancement:** Implement Alembic or similar migration tool for version-controlled schema changes.
+The API applies missing schema changes each time it starts: `run_migrations()`
+in `api/database.py`, which is safe to run repeatedly. Add new columns there and
+to the schema in the same file. `api/migrations/` holds the earlier standalone
+scripts. Take a backup before deploying a schema change.
 
 ---
 
 ## Backup and Recovery
 
-### Backup Database
-
-```bash
-# Export SQLite database
-docker compose -p hensler_test exec api python3 -c "
-import shutil
-shutil.copy('/data/gallery.db', '/data/gallery.db.backup')
-"
-
-# Copy to host
-docker cp hensler_test-api-1:/data/gallery.db.backup ./gallery_backup_$(date +%Y%m%d).db
-```
-
-### Restore Database
-
-```bash
-# Stop containers
-docker compose -p hensler_test -f docker-compose.local.yml down
-
-# Copy backup to volume
-docker volume create hensler_photography_gallery-data
-docker run --rm -v hensler_photography_gallery-data:/data -v $(pwd):/backup alpine sh -c "cp /backup/gallery_backup_20251109.db /data/gallery.db"
-
-# Restart
-docker compose -p hensler_test -f docker-compose.local.yml up -d
-```
+See [BACKUP.md](BACKUP.md).
 
 ---
 
@@ -351,61 +316,6 @@ SELECT COUNT(*) FROM images WHERE published = 1;
 
 ---
 
-## Schema Evolution
-
-### Future Enhancements Planned
-
-**Normalized Tags:**
-```sql
-CREATE TABLE tags (
-    id INTEGER PRIMARY KEY,
-    name TEXT UNIQUE NOT NULL
-);
-
-CREATE TABLE image_tags (
-    image_id INTEGER,
-    tag_id INTEGER,
-    PRIMARY KEY (image_id, tag_id),
-    FOREIGN KEY (image_id) REFERENCES images(id),
-    FOREIGN KEY (tag_id) REFERENCES tags(id)
-);
-```
-
-**Collections (Albums/Galleries):**
-```sql
-CREATE TABLE collections (
-    id INTEGER PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    slug TEXT NOT NULL,
-    description TEXT,
-    FOREIGN KEY (user_id) REFERENCES users(id)
-);
-
-CREATE TABLE collection_images (
-    collection_id INTEGER,
-    image_id INTEGER,
-    sort_order INTEGER,
-    PRIMARY KEY (collection_id, image_id),
-    FOREIGN KEY (collection_id) REFERENCES collections(id),
-    FOREIGN KEY (image_id) REFERENCES images(id)
-);
-```
-
-**Print Sizes & Sales:**
-```sql
-CREATE TABLE print_options (
-    id INTEGER PRIMARY KEY,
-    image_id INTEGER NOT NULL,
-    size TEXT NOT NULL,              -- "8x10", "16x20", etc.
-    price_usd REAL NOT NULL,
-    stock_available BOOLEAN DEFAULT 1,
-    FOREIGN KEY (image_id) REFERENCES images(id)
-);
-```
-
----
-
 ## Troubleshooting
 
 ### Database is locked
@@ -439,10 +349,8 @@ async def check():
 asyncio.run(check())
 "
 
-# If outdated, recreate database (WARNING: DELETES DATA)
-docker compose -p hensler_test -f docker-compose.local.yml down
-docker volume rm hensler_photography_gallery-data
-docker compose -p hensler_test -f docker-compose.local.yml up -d
+# If columns are missing, restart the API: it applies migrations at startup
+docker compose -p hensler_test restart api
 ```
 
 ---

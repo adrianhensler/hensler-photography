@@ -55,6 +55,5 @@ These reviews led to significant improvements:
 ## Status
 
 These are **historical documents** - not actively updated. For current status, see:
-- [ROADMAP.md](../planning/ROADMAP.md) - Feature roadmap
-- [TODO.md](../planning/TODO.md) - Current tasks
+- [TODO.md](../TODO.md) - Open work
 - [CHANGELOG.md](../../CHANGELOG.md) - Version history

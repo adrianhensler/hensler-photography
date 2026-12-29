@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -83,8 +83,6 @@ app.add_middleware(
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     """Handle FastAPI HTTP exceptions with structured error response"""
-    from fastapi.responses import RedirectResponse
-
     # Log the error
     logger.warning(
         f"HTTP {exc.status_code}: {exc.detail}",
@@ -364,17 +362,10 @@ async def admin_dashboard(request: Request, current_user: User = Depends(get_cur
     return templates.TemplateResponse(request, "admin/dashboard.html", context)
 
 
-# Admin upload page (protected)
+# The old admin upload page was a copy of the console's
 @app.get("/admin/upload")
-async def admin_upload(request: Request, current_user: User = Depends(get_current_user)):
-    """Admin upload interface (authenticated users only)"""
-    # Check admin role
-    if current_user.role != "admin":
-        raise HTTPException(403, "Admin access required")
-
-    context = {"request": request, "title": "Upload Photos", "current_user": current_user}
-    context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse(request, "admin/upload.html", context)
+async def admin_upload():
+    return RedirectResponse("/manage/upload")
 
 
 # Admin gallery removed - photographers use /manage/gallery instead
@@ -384,7 +375,6 @@ from api.routes.ingestion import router as ingestion_router
 from api.routes.auth import router as auth_router
 from api.routes.gallery import router as gallery_router
 from api.routes.gallery_files import router as gallery_files_router
-from api.routes.photographer import router as photographer_router
 from api.routes.analytics import router as analytics_router
 from api.routes.users import router as users_router
 from api.routes.photo_page import router as photo_page_router
@@ -393,7 +383,6 @@ app.include_router(ingestion_router)
 app.include_router(auth_router)
 app.include_router(gallery_router)
 app.include_router(gallery_files_router)
-app.include_router(photographer_router)
 app.include_router(analytics_router)
 app.include_router(users_router)
 app.include_router(photo_page_router)

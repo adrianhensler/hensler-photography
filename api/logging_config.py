@@ -134,61 +134,6 @@ def get_logger(name: str, context: Dict[str, Any] = None) -> ContextLogger:
 # Convenience functions for logging with context
 
 
-def log_error(
-    logger: logging.Logger,
-    message: str,
-    error: Exception = None,
-    error_code: str = None,
-    context: Dict[str, Any] = None,
-):
-    """
-    Log an error with structured context.
-
-    Args:
-        logger: Logger instance
-        message: Error message
-        error: Optional exception object
-        error_code: Optional error code (from ErrorCode enum)
-        context: Optional context dictionary
-    """
-    extra = {"context": context or {}}
-    if error_code:
-        extra["error_code"] = error_code
-
-    logger.error(message, exc_info=error, extra=extra)
-
-
-def log_warning(
-    logger: logging.Logger, message: str, error_code: str = None, context: Dict[str, Any] = None
-):
-    """
-    Log a warning with structured context.
-
-    Args:
-        logger: Logger instance
-        message: Warning message
-        error_code: Optional error code
-        context: Optional context dictionary
-    """
-    extra = {"context": context or {}}
-    if error_code:
-        extra["error_code"] = error_code
-
-    logger.warning(message, extra=extra)
-
-
-def log_info(logger: logging.Logger, message: str, context: Dict[str, Any] = None):
-    """
-    Log info with structured context.
-
-    Args:
-        logger: Logger instance
-        message: Info message
-        context: Optional context dictionary
-    """
-    logger.info(message, extra={"context": context or {}})
-
-
 # Initialize logging on import
 _root_logger = setup_logging(
     log_level="INFO", json_format=True  # Always use JSON in production for AI readability

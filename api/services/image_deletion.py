@@ -1,17 +1,11 @@
 """
 Shared image deletion logic (soft delete + grace-period physical cleanup).
 
-Previously, DELETE /api/images/{id} (api/routes/ingestion.py) hard-deleted
-the image row and immediately unlinked the original + all variant files —
-irreversible, no undo. DELETE /api/photographer/images/{id}
-(api/routes/photographer.py) hard-deleted the row but never touched the
-files, leaving them orphaned on disk forever (see the removed TODO there).
-
-Both endpoints now call soft_delete_image() below, which only marks the row
+DELETE /api/images/{id} calls soft_delete_image(), which only marks the row
 as deleted (images.deleted_at). Physical files are removed later, in bulk,
-by purge_expired_deletes() — intended to run as a periodic/cron cleanup
-step (`python -m api.cleanup`), well past the point where an accidental or
-malicious delete could reasonably need to be undone.
+by purge_expired_deletes() (`python -m api.cleanup`), well past the point
+where an accidental or malicious delete could reasonably need to be undone.
+Nothing schedules that yet, so deleted photos stay on disk until it is run.
 """
 
 from pathlib import Path
@@ -36,7 +30,7 @@ async def soft_delete_image(image_id: int) -> bool:
 
     Callers are responsible for their own ownership/authorization checks
     before calling this (see verify_image_ownership() in
-    api/routes/ingestion.py and api/routes/photographer.py).
+    api/routes/ingestion.py).
     """
     from api.database import get_db_connection
 

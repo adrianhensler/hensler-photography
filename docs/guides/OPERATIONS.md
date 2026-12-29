@@ -1,91 +1,72 @@
-# Operations Guide
+# Operations
 
-Production website hosting photography portfolios for Adrian Hensler and his son Liam Hensler.
+Looking after the live sites. All commands run in `/opt/prod/hensler_photography`.
 
-## Sites
+## Deploy
 
-- **hensler.photography** — Main family landing page
-- **adrian.hensler.photography** — Adrian's portfolio (Flickr)
-- **liam.hensler.photography** — Liam's portfolio (Instagram)
-
-## Running Claude CLI at `/opt/prod/` Level
-
-This guide is for **big picture operations** managed via Claude CLI from the parent directory:
-
-### Primary Operations
-- **Backups**: Nightly backups of the database and photos (see BACKUP.md)
-- **Uptime Monitoring**: Health checks across all three domains
-- **GitHub Operations**: Version control, releases, pushing changes upstream
-- **System Maintenance**: Updates, security patches, log monitoring
-
-### Quick Status Checks
+After the pull request is merged and its checks are green:
 
 ```bash
-# Check all sites are responding
-curl -I https://hensler.photography/healthz
-curl -I https://adrian.hensler.photography/healthz
-curl -I https://liam.hensler.photography/healthz
-
-# View production logs
-docker compose logs web
-
-# Run backup
-npm run backup
-
-# List backup snapshots
-npm run backup:list
+git pull origin main
 ```
 
-## Production Context
+Then, depending on what changed:
 
-This is production (`/opt/prod/hensler_photography/`). The `THIS_IS_PRODUCTION.TXT` marker exists to prevent accidental changes.
+| Changed | Run |
+|---|---|
+| `sites/` | nothing, the files are live after the pull |
+| `api/` | `docker compose up -d --build api` |
+| `Caddyfile` | `docker compose restart web` |
+| `docker-compose.yml` | `docker compose up -d` |
 
-**Development workflow:**
-1. All changes happen in `/opt/dev/hensler_photography/` (isolated environment)
-2. Test locally on port 8080
-3. Run tests: `npm test`
-4. Commit and push to GitHub
-5. Deploy to production: `cd /opt/prod/hensler_photography && git pull && docker compose restart`
-6. Verify with health checks
-
-## GitHub Operations
+`docker compose restart` alone never ships an `api/` change: the code is inside
+the image. Then check the sites:
 
 ```bash
-# Push changes
-git push origin main
-
-# Create version release
-git tag -a v1.x.x -m "Description"
-git push origin v1.x.x
-
-# View releases
-gh release list
-```
-
-## System Health
-
-```bash
-# Check Docker status
+npm run health
 docker compose ps
-
-# View resource usage
-docker stats
-
-# Check disk space
-df -h
-
-# View system logs
-docker compose logs --tail=100
+docker compose logs --tail=50 api web
 ```
 
-## Related Documentation
+## Roll back
 
-- **[README.md](README.md)** - Complete project documentation and setup
-- **[WORKFLOW.md](WORKFLOW.md)** - Detailed deployment procedures
-- **[GIT_WORKFLOW.md](GIT_WORKFLOW.md)** - Branching and deployment guardrails to prevent divergence
-- **[BACKUP.md](BACKUP.md)** - Backup and restore procedures
-- **[CHANGELOG.md](CHANGELOG.md)** - Version history
+Revert the pull request on GitHub (the **Revert** button opens a new one),
+merge it, and deploy as above. Don't check out old commits or reset `main` in
+the production folder: it must always match `main` on GitHub.
 
----
+If the site is down and can't wait for checks, `git checkout <last good commit>`
+in the production folder, deploy, and follow up with the revert. Return to
+`main` with `git checkout main && git pull` once it is merged.
 
-**Family Project**: This website showcases photography work by Adrian and his son Liam, each with their own portfolio subdomain served from a single Caddy container with automated HTTPS.
+Code rollbacks don't touch the database or photos. To restore those, see
+[BACKUP.md](../../BACKUP.md).
+
+## Accounts
+
+There is no page for these yet.
+
+```bash
+docker compose exec api python -m api.cli_utils list-users
+docker compose exec api python -m api.cli_utils set-password <username> '<new password>'
+```
+
+Passwords need 12 characters with upper and lower case, a digit and a symbol.
+Setting one signs that person out everywhere.
+
+## Checks
+
+```bash
+df -h /                    # disk space
+docker stats --no-stream   # memory and CPU
+npm run backup:list        # off-server backup versions
+```
+
+## Releases
+
+Move the changelog's Unreleased section under a version number in a pull
+request. After it is merged, tag `main` and push the tag; GitHub Actions
+publishes the release.
+
+```bash
+git tag -a v2.2.0 -m "v2.2.0" && git push origin v2.2.0
+```

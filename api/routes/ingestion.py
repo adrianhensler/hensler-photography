@@ -1040,8 +1040,7 @@ async def delete_image(
     all listings and lookups, but its DB row and files are not removed
     synchronously — see api.services.image_deletion for why, and
     api.cleanup for the periodic step that purges them after a grace
-    period. This is the same delete behavior used by
-    DELETE /api/photographer/images/{id}.
+    period.
     """
     from api.services.image_deletion import soft_delete_image
 

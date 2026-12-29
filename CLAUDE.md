@@ -7,7 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Key Documentation:**
 - **DATABASE.md** - Complete database schema, creation instructions, and common queries
 - **ARCHITECTURE.md** - System design and technical architecture
-- **DEVELOPMENT.md** - Development workflow and best practices
+- **DEVELOPMENT.md** - Making and testing changes
+- **docs/guides/OPERATIONS.md** - Deploying, rolling back, accounts
+- **docs/TODO.md** - The only list of open work
 
 ## Public Repository Notice
 
@@ -169,8 +171,7 @@ All sites run in one Caddy container on ports 80/443. Caddy manages TLS certific
 - Three separate domain blocks, auto-HTTPS via Let's Encrypt
 
 **Development**: `Caddyfile.local` + `docker-compose.local.yml`
-- Single `localhost:8080` with path-based routing (`/liam`, `/adrian`)
-- Uses `uri strip_prefix` before serving files
+- The same three host names on port 8080, over HTTPS (`localhost:8080` has no site)
 
 Same sites/ directory structure in both; test locally with identical production behavior.
 
@@ -198,9 +199,9 @@ docker compose -p hensler_test -f docker-compose.local.yml up -d
 docker compose -p hensler_test -f docker-compose.local.yml down
 
 # URLs:
-# http://localhost:8080/         (main site)
-# http://localhost:8080/liam     (Liam's site)
-# http://localhost:8080/adrian   (Adrian's site)
+# https://hensler.photography:8080/         (hub)
+# https://liam.hensler.photography:8080/    (Liam's site)
+# https://adrian.hensler.photography:8080/  (Adrian's site)
 # https://adrian.hensler.photography:8080/manage  (management)
 ```
 
@@ -227,6 +228,7 @@ git pull origin main
 # api/ changes require an image rebuild (restart alone ships nothing):
 docker compose up -d --build api
 # Caddyfile changes: docker compose restart web
+# docker-compose.yml changes: docker compose up -d
 # sites/ static changes: no container action needed (bind-mounted)
 
 # 5. Verify health
@@ -255,16 +257,8 @@ npx playwright test --debug tests/sites.spec.js
 
 1. Create `sites/foo/` with `index.html` and `assets/`
 2. Add domain block to `Caddyfile` (copy security headers from existing block)
-3. Add path handler to `Caddyfile.local`:
-   ```
-   @foo path /foo /foo/*
-   handle @foo {
-     root * /srv/sites/foo
-     uri strip_prefix /foo
-     file_server
-   }
-   ```
-4. Test at `http://localhost:8080/foo` before deploying
+3. Add the same block to `Caddyfile.local` with `:8080` after the host name
+4. Test at `https://foo.hensler.photography:8080/` before deploying
 
 ## Backup
 

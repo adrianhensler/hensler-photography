@@ -1,7 +1,7 @@
 # Hensler Photography - System Architecture
 
 **Version**: 2.2.0
-**Last Updated**: 2026-07-03
+**Last Updated**: 2026-12-29
 
 ## Executive Summary
 
@@ -15,21 +15,18 @@ Both Adrian (admin) and Liam (photographer) authenticate with username +
 password, get httpOnly JWT session cookies, and manage their own galleries
 through `/manage/dashboard`, `/manage/upload`, `/manage/gallery`,
 `/manage/analytics`, and `/manage/settings`. A separate admin-only surface
-remains at `/admin` and `/admin/upload` for Adrian.
+remains at `/admin` for Adrian.
 
-**Roadmap Visibility**: High-level milestones are published in
-`docs/ROADMAP_PUBLIC.md`. Detailed sprint notes, task breakdowns, and
-retrospectives live in private storage; see `docs/planning/README.md` for
-access guidance.
+Open work is in `docs/TODO.md`; milestones are in `docs/ROADMAP_PUBLIC.md`.
 
 ---
 
 ## Technology Stack
 
 ### Backend
-- **Framework**: FastAPI 0.115.6 (Python 3.11+)
+- **Framework**: FastAPI (Python 3.11; versions in `api/requirements.txt`)
 - **Database**: SQLite with multi-tenant schema (`aiosqlite` for async access)
-- **Image Processing**: Pillow (PIL) 11.1.0 for WebP variant generation
+- **Image Processing**: Pillow (PIL) for WebP variant generation
 - **EXIF Extraction**: piexif library
 - **AI Analysis**: Anthropic Claude (Claude Vision API)
 - **Authentication**: JWT tokens (PyJWT) in httpOnly cookies — **live in production**
@@ -79,7 +76,8 @@ access guidance.
 │   │   ├── ingestion.py               # Image upload, listing, metadata, publish, delete (admin/self)
 │   │   ├── auth.py                    # Login/logout/me/register/change-password, JWT dependency
 │   │   ├── gallery.py                 # Public, unauthenticated gallery read endpoints
-│   │   ├── photographer.py            # Photographer-scoped image CRUD (/api/photographer/*)
+│   │   ├── gallery_files.py           # Photo files: WebP to everyone, originals to their owner
+│   │   ├── photo_page.py              # Public page per photo (/photo/*)
 │   │   ├── analytics.py               # Analytics dashboards (overview, timeline, top images, etc.)
 │   │   └── users.py                   # Current-user profile endpoints (/api/users/me)
 │   ├── services/
@@ -87,7 +85,7 @@ access guidance.
 │   │   ├── image_processor.py         # WebP variant generation
 │   │   └── exif.py                    # EXIF metadata extraction
 │   ├── templates/
-│   │   ├── admin/                     # Admin-only templates (dashboard, upload, login)
+│   │   ├── admin/                     # Admin-only templates (dashboard, login)
 │   │   └── photographer/              # Photographer management templates (live)
 │   │       ├── base.html              # Shared layout, dark theme, FOUC prevention
 │   │       ├── _header.html           # Shared nav (Dashboard/Gallery/Upload/Analytics/Settings)
@@ -122,10 +120,11 @@ access guidance.
 ├── BACKUP.md                          # Backup and recovery procedures (source of truth for backups)
 ├── CHANGELOG.md                       # Version history
 └── docs/                              # Organized documentation
-    ├── planning/                      # Public pointer to private planning docs
+    ├── TODO.md                        # Open work
+    ├── decisions/                     # Decision records (ADRs)
+    ├── planning/                      # Plans for unbuilt features
     ├── reviews/                       # Historical code/design reviews
-    ├── setup/                         # One-time setup guides
-    └── guides/                        # Implementation guides and operational runbooks
+    └── guides/                        # Operations guide
 
 /opt/prod/hensler_photography/         # Production environment (mirrors dev)
 ```
@@ -169,7 +168,7 @@ INSERT INTO users (id, username, email, display_name, role, subdomain, bio) VALU
 
 Authentication is fully implemented (`api/routes/auth.py`): bcrypt-verified
 login, JWT session cookie, role + subdomain-scoped authorization on every
-`/manage/*` and `/api/photographer/*` route.
+`/manage/*` route.
 
 ### Images Table
 ```sql
@@ -341,11 +340,11 @@ application currently reads or writes them.
 
 **Admin-Only Interface** (JWT-authenticated, `role == 'admin'`):
 - `/admin` → Admin dashboard
-- `/admin/upload` → Upload interface (can target any user via `target_user_id`)
+- `/admin/upload` → Redirects to `/manage/upload`
 - `/admin/login` → Login page
 
 **Backend API** (mounted on the same origin as the pages that call it):
-- `/api/auth/*`, `/api/images/*`, `/api/photographer/*`, `/api/gallery/*`,
+- `/api/auth/*`, `/api/images/*`, `/api/gallery/*`,
   `/api/analytics/*`, `/api/users/*`, `/api/track`
 - `/assets/gallery/*.webp` → Public photo variants
 - `/assets/gallery/*` (originals) → Only for their signed-in owner, via the API (ADR 0006)
@@ -388,14 +387,11 @@ production; same path structure in dev):
 - `get_current_user(request)` — FastAPI dependency; reads `session_token`
   cookie, validates JWT, loads the user row, raises `HTTPException(401)` if
   missing/invalid/expired.
-- `get_current_user_optional(request)` — same, but returns `None` instead of
-  raising (used where anonymous access is also valid).
 - `get_current_user_for_subdomain(request)` — wraps `get_current_user` and
   additionally checks that the authenticated user's `subdomain` matches the
   hostname being accessed, unless they are `admin`.
-- Route-level ownership checks: `verify_image_ownership()` is implemented
-  independently in both `api/routes/ingestion.py` and
-  `api/routes/photographer.py` (image belongs to `current_user.id`, or the
+- Route-level ownership checks: `verify_image_ownership()` in
+  `api/routes/ingestion.py` (image belongs to `current_user.id`, or the
   caller is `admin`); returns 404 rather than 403 to avoid confirming that a
   given image ID exists for another user.
 - 401 responses to browser (HTML) requests for protected pages are redirected
@@ -422,7 +418,7 @@ production; same path structure in dev):
 
 **Photographer** (Liam, and any future non-admin users):
 - Access `/manage` only on their own subdomain
-- View only their own images (`/api/photographer/*` filters by `user_id`)
+- View only their own images (`/api/images/list` ignores a requested `user_id`)
 - Upload/edit/publish/delete only their own images
 - View only their own analytics
 - Cannot access `/admin` or another photographer's `/manage`
@@ -433,8 +429,7 @@ production; same path structure in dev):
 `user_id = ?`; admin-facing queries in `api/routes/ingestion.py` accept an
 optional `user_id` filter but are not forced to it.
 
-**API Level** (as implemented, `api/routes/ingestion.py` /
-`api/routes/photographer.py`):
+**API Level** (`api/routes/ingestion.py`):
 ```python
 async def verify_image_ownership(image_id: int, current_user: User) -> None:
     # SELECT user_id FROM images WHERE id = ?
@@ -469,7 +464,7 @@ independently protected server-side regardless of what the UI renders.
   401 → `/manage/login` redirect, catch-all handler that never leaks stack
   traces to the client
 - Health check endpoints (`/healthz`, authenticated `/api/health`)
-- HTML routes for `/admin`, `/admin/upload`, `/manage`, `/manage/upload`,
+- HTML routes for `/admin`, `/manage`, `/manage/upload`,
   `/manage/gallery`, `/manage/analytics`, `/manage/settings`, `/admin/login`,
   `/manage/login`
 - Static file mount: `/static` (CSS/JS); photo files in `api/routes/gallery_files.py`
@@ -480,7 +475,8 @@ independently protected server-side regardless of what the UI renders.
   publish, featured, exif-sharing, reextract-exif, regenerate-ai, delete)
 - `api/routes/auth.py` — `/api/auth/*`
 - `api/routes/gallery.py` — `/api/gallery/*` (public, unauthenticated)
-- `api/routes/photographer.py` — `/api/photographer/*`
+- `api/routes/gallery_files.py` — `/assets/gallery/*`
+- `api/routes/photo_page.py` — `/photo/*`
 - `api/routes/analytics.py` — `/api/analytics/*`
 - `api/routes/users.py` — `/api/users/*`
 
@@ -513,17 +509,6 @@ POST   /api/images/{id}/exif-sharing       # Toggle public EXIF exposure
 POST   /api/images/{id}/reextract-exif     # Re-extract EXIF (free)
 POST   /api/images/{id}/regenerate-ai      # Regenerate AI metadata (~$0.02)
 DELETE /api/images/{id}                    # Soft-delete image (marks deleted_at; see below)
-```
-
-**Photographer-Scoped Image Management** (`/api/photographer`,
-`api/routes/photographer.py`) — same underlying delete semantics as above,
-scoped strictly to the caller's own images:
-```
-GET    /api/photographer/images            # List own images
-GET    /api/photographer/images/{id}       # Get own image
-PUT    /api/photographer/images/{id}       # Update own image metadata
-PATCH  /api/photographer/images/{id}/publish
-DELETE /api/photographer/images/{id}       # Soft-delete own image
 ```
 
 **Authentication** (`/api/auth`, `api/routes/auth.py`):
@@ -568,7 +553,7 @@ GET    /api/health                         # Detailed diagnostics (authenticated
 ### Image Ingest Flow
 
 ```
-1. User uploads image via drag-and-drop or file picker (/manage/upload or /admin/upload)
+1. User uploads image via drag-and-drop or file picker (/manage/upload)
 2. JavaScript validates file type and size client-side
 3. POST /api/images/ingest (multipart/form-data), CSRF-protected, rate-limited
 4. FastAPI validates file type (MIME allowlist via python-magic) and size server-side
@@ -605,19 +590,18 @@ persistence. This is defense in depth: the public sites also
 HTML-escape every field at render time via `escapeHtml()` in
 `sites/shared/gallery.js`, and Jinja2 templates auto-escape by default — but
 neither of those previously protected data stored via the `PATCH
-/api/images/{id}` / `PUT /api/photographer/images/{id}` metadata-edit paths
+/api/images/{id}` metadata-edit path
 or any future consumer that renders these fields without escaping.
 
 ### Image Deletion (Soft Delete)
 
-Both delete endpoints (`DELETE /api/images/{id}` and
-`DELETE /api/photographer/images/{id}`) share the same behavior: they set
+`DELETE /api/images/{id}` sets
 `images.deleted_at = CURRENT_TIMESTAMP` rather than removing the row or
-unlinking files immediately. Soft-deleted images are excluded from
-`/api/gallery/published`, `/api/images/list`, `/api/photographer/images`, and
+its files immediately. Soft-deleted images are excluded from
+`/api/gallery/published`, `/api/images/list`, and
 all ownership/ID lookups (`verify_image_ownership()` treats a soft-deleted
 image as not found). Physical files (original + WebP variants) are removed
-by a separate cleanup step after a grace period, rather than synchronously
+by a separate command (`python -m api.cleanup`, not yet scheduled), not
 in the request path — this avoids the previous behavior where a delete
 request could unrecoverably destroy image files with no undo.
 
@@ -625,9 +609,8 @@ request could unrecoverably destroy image files with no undo.
 
 ## Caddy Reverse Proxy Configuration
 
-**Development** (`Caddyfile.local`): single `localhost:8080` block per
-domain name, using path-based routing (`/liam`, `/adrian`) with
-`uri strip_prefix` before serving static files; `/manage`, `/admin`, `/api`,
+**Development** (`Caddyfile.local`): the same three host names on port
+8080, over HTTPS (`localhost:8080` has no site); `/manage`, `/admin`, `/api`,
 and `/assets/gallery` are reverse-proxied to `api:8000`.
 
 **Production** (`Caddyfile`): three separate domain blocks
@@ -703,16 +686,15 @@ assets are cached long-term by Caddy's defaults.
 ### Environments
 
 **Development** (`/opt/dev/hensler_photography/`):
-- Port 8080 for public sites and `/manage`/`/admin`/`/api` (path- and
-  host-based routing via `Caddyfile.local`)
+- Port 8080 for public sites and `/manage`/`/admin`/`/api` (host-based
+  routing via `Caddyfile.local`)
 - Docker Compose project: `hensler_test`
 - Started with `docker compose -p hensler_test -f docker-compose.local.yml up -d`
 
 **Production** (`/opt/prod/hensler_photography/`):
 - Ports 80/443, one Caddy container fronting all three domains plus the API
 - Docker Compose project: default (`docker-compose.yml`)
-- Deployed via `git pull` + `docker compose restart` after a PR merges to
-  `main` (direct pushes to `main` are blocked; CI must pass)
+- Deployed after a PR merges to `main` (direct pushes are blocked; CI must pass)
 
 ### Docker Compose Services
 
@@ -723,31 +705,7 @@ assets are cached long-term by Caddy's defaults.
   `CSRF_SECRET_KEY` in the environment (the app fails fast at import time if
   the JWT/CSRF secrets are missing or too short — see `api/security.py`).
 
-### Deployment Workflow
-
-```bash
-# 1. Work in dev, test on port 8080
-cd /opt/dev/hensler_photography
-
-# 2. Create feature branch, commit, push
-git checkout -b feature/my-improvement
-git add <files>
-git commit -m "Description"
-git push origin feature/my-improvement
-
-# 3. Open a PR (direct pushes to main are blocked; CI must pass)
-gh pr create --title "..." --body "..."
-
-# 4. After merge, deploy
-cd /opt/prod/hensler_photography
-git pull origin main
-docker compose restart
-
-# 5. Verify
-curl -I https://hensler.photography/healthz
-curl -I https://liam.hensler.photography/healthz
-curl -I https://adrian.hensler.photography/healthz
-```
+Deploying is described in `docs/guides/OPERATIONS.md`.
 
 ---
 
@@ -758,31 +716,6 @@ See **BACKUP.md** for the complete, authoritative procedure. Summary:
 - One local copy is kept in `/opt/backups/hensler_photography/current`.
 - Encrypted versions go to Backblaze B2 (14 daily, 8 weekly, 12 monthly).
 - `scripts/restore.sh` restores into dev or production.
-
----
-
-## Future Enhancements
-
-These are aspirational and **not yet implemented**. Check `docs/ROADMAP_PUBLIC.md`
-and grep the codebase before assuming any of the below exists.
-
-### AI Chatbot Assistant (Planned)
-Natural-language gallery management assistant using Claude's tool/function
-calling, scoped to the authenticated user's own images, with guardrails
-against destructive actions (no direct delete access, confirmation required
-for publish/update).
-
-### Static Site Generator (Planned)
-Pre-rendered SEO-friendly individual photo detail pages at `/photo/{slug}`
-with Open Graph metadata, sitemap generation.
-
-### E-Commerce Integration (Planned)
-Print sales via the existing (currently unused) `products`/`orders` schema,
-Stripe integration, order management.
-
-### Metrics/Observability Tooling (Planned)
-Prometheus/Grafana or similar for request latency, error rate, and storage
-trend dashboards, beyond the current JSON-log-and-grep workflow.
 
 ---
 
@@ -797,16 +730,15 @@ See **CHANGELOG.md** for detailed version history and release notes.
 - **CLAUDE.md**: Instructions for Claude Code AI assistant (source of truth
   for current architecture — keep this file in sync with it)
 - **docs/ROADMAP_PUBLIC.md**: Sanitized public roadmap with released and upcoming milestones
-- **docs/planning/README.md**: Access notes for private sprint planning and task tracking
-- **docs/guides/GIT_WORKFLOW.md**: Branching and deployment safeguards
+- **docs/TODO.md**: Open work
+- **docs/guides/OPERATIONS.md**: Deploying, rolling back, accounts
 - **DEVELOPMENT.md**: Development best practices and workflow
 - **CHANGELOG.md**: Version history and release notes
 - **BACKUP.md**: Backup and recovery procedures (authoritative)
-- **sites/adrian/README.md**: Adrian's site maintenance guide
 - **docs/reviews/**: Historical code/design reviews (archived)
 
 ---
 
-**Last Updated**: 2026-07-03
+**Last Updated**: 2026-12-29
 **Maintained By**: Adrian Hensler
 **Repository**: Public (https://github.com/adrianhensler/hensler-photography)
