@@ -55,13 +55,9 @@ access guidance.
 - **Container Orchestration**: Docker Compose
 - **Deployment**: Dual environment (dev: port 8080, prod: ports 80/443)
 - **Storage**: Docker volumes for persistent data (database + gallery images)
-- **Backup**: Shell script (`scripts/backup.sh`) — `sqlite3 .backup` of the
-  database plus `cp -a` of the gallery images volume, run via cron Mon/Thu
-  2 AM, retaining only the **2 most recent backups** on the same host. See
-  **BACKUP.md** for full detail (retention, restore steps, RTO). This is
-  *not* Restic and there is no offsite/incremental history beyond those two
-  snapshots — disaster recovery for full host loss relies on the hosting
-  provider's periodic VPS snapshot.
+- **Backup**: Nightly cron job (`scripts/backup.sh`) keeps one checked local
+  copy and uploads encrypted versions to Backblaze B2 with restic. See
+  **BACKUP.md**.
 
 ---
 
@@ -757,16 +753,10 @@ curl -I https://adrian.hensler.photography/healthz
 ## Backup
 
 See **BACKUP.md** for the complete, authoritative procedure. Summary:
-- `scripts/backup.sh` runs `sqlite3 .backup` (online backup, no downtime)
-  plus `cp -a` of the gallery images volume.
-- Scheduled via root crontab, Monday and Thursday at 2 AM
-  (`0 2 * * 1,4 ... scripts/backup.sh`).
-- Keeps only the **2 most recent** backups in
-  `/opt/backups/hensler_photography/<timestamp>/` on the same host — this is
-  protection against accidental deletion/corruption, not a substitute for
-  offsite/disaster recovery.
-- Full server loss is covered separately by the hosting provider's weekly
-  VPS snapshot; worst-case data loss window is 3–4 days.
+- `scripts/backup.sh` runs nightly with no downtime and checks each copy.
+- One local copy is kept in `/opt/backups/hensler_photography/current`.
+- Encrypted versions go to Backblaze B2 (14 daily, 8 weekly, 12 monthly).
+- `scripts/restore.sh` restores into dev or production.
 
 ---
 

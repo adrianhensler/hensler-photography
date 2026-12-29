@@ -1,79 +1,147 @@
 #!/bin/bash
+################################################################################
+# Hensler Photography - nightly backup
+#
+# 1. Copies the database, photos and .env to BACKUP_ROOT/current (one local copy).
+# 2. Checks the copy, and only then replaces the previous one.
+# 3. Uploads it, encrypted, to Backblaze B2 with restic and expires old versions.
+# 4. Writes status.json (no secrets) so monitoring can spot a failed or missed run.
+#
+# Run scripts/setup-backup.sh once to configure B2 and the schedule. See BACKUP.md.
+# Usage: sudo ./scripts/backup.sh
+################################################################################
 set -euo pipefail
+umask 077
 
-################################################################################
-# Hensler Photography - Backup Script
-#
-# Backs up the SQLite database and gallery images to /opt/backups/hensler_photography.
-# Keeps the 2 most recent backups. No container downtime (SQLite online backup).
-#
-# Usage:
-#   sudo ./scripts/backup.sh
-#
-# Cron (twice weekly, Mon and Thu at 2 AM):
-#   0 2 * * 1,4 cd /opt/prod/hensler_photography && sudo ./scripts/backup.sh >> /opt/prod/hensler_photography/scripts/backup.log 2>&1
-################################################################################
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/backup-common.sh
+. "${SCRIPT_DIR}/backup-common.sh"
 
-BACKUP_ROOT="/opt/backups/hensler_photography"
-TIMESTAMP=$(date '+%Y%m%d_%H%M%S')
-DEST="${BACKUP_ROOT}/${TIMESTAMP}"
-LOG_FILE="/opt/prod/hensler_photography/scripts/backup.log"
-KEEP=2
+DB_SRC="${VOLUMES_DIR}/hensler_photography_gallery-db/_data/gallery.db"
+IMAGES_SRC="${VOLUMES_DIR}/hensler_photography_gallery-images/_data"
+ENV_SRC="${BACKUP_ENV_FILE:-/opt/prod/hensler_photography/.env}"
+INCOMING="${BACKUP_ROOT}/incoming"
+PREVIOUS="${BACKUP_ROOT}/previous"
 
-DB_VOLUME="/var/lib/docker/volumes/hensler_photography_gallery-db/_data"
-IMAGES_VOLUME="/var/lib/docker/volumes/hensler_photography_gallery-images/_data"
+STARTED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+STEP="starting"
+OFFSITE="not reached"
 
-log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"; }
-log_error() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: $*" | tee -a "$LOG_FILE" >&2; }
+# status.json carries fixed words and timestamps only, so it is safe to read.
+write_status() {
+    local result="$1" last_ok
+    last_ok=$(cat "${STATE_DIR}/last-offsite-success" 2>/dev/null || true)
+    printf '{"result":"%s","step":"%s","offsite":"%s","startedAt":"%s","finishedAt":"%s","lastOffsiteSuccess":"%s"}\n' \
+        "$result" "$STEP" "$OFFSITE" "$STARTED_AT" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$last_ok" \
+        >"${STATE_DIR}/status.json.tmp"
+    chmod 644 "${STATE_DIR}/status.json.tmp"
+    mv "${STATE_DIR}/status.json.tmp" "${STATE_DIR}/status.json"
+}
 
-if [ "$EUID" -ne 0 ]; then
-    log_error "Must be run as root (use sudo)"
-    exit 1
-fi
+on_exit() {
+    local code=$?
+    if [ "$code" -ne 0 ]; then
+        log_error "Backup failed while ${STEP}"
+        write_status failed
+    fi
+}
 
-if ! command -v sqlite3 &>/dev/null; then
-    log_error "sqlite3 not installed: apt install sqlite3"
-    exit 1
-fi
+make_local_copy() {
+    STEP="copying the database"
+    [ -f "$DB_SRC" ] || die "Database not found at $DB_SRC"
+    # A run that died between the two renames below leaves only PREVIOUS.
+    if [ ! -d "$CURRENT" ] && [ -d "$PREVIOUS" ]; then mv "$PREVIOUS" "$CURRENT"; fi
+    rm -rf "$INCOMING"
+    mkdir -p "$INCOMING"
+    sqlite3 "$DB_SRC" ".timeout 30000" ".backup '${INCOMING}/gallery.db'"
 
-log "============================="
-log "Backup started -> ${DEST}"
-log "============================="
+    STEP="checking the database"
+    db_is_sound "${INCOMING}/gallery.db" || die "Database copy failed its integrity check"
 
-mkdir -p "$DEST"
+    STEP="copying photos"
+    [ -d "$IMAGES_SRC" ] || die "Photo folder not found at $IMAGES_SRC"
+    cp -a "$IMAGES_SRC" "${INCOMING}/gallery-images"
 
-# SQLite online backup (no container stop needed)
-DB_SRC="${DB_VOLUME}/gallery.db"
-if [ -f "$DB_SRC" ]; then
-    log "Backing up database..."
-    sqlite3 "$DB_SRC" ".backup '${DEST}/gallery.db'"
-    log "Database backed up ($(du -sh "${DEST}/gallery.db" | cut -f1))"
-else
-    log_error "Database not found at $DB_SRC"
-    exit 1
-fi
+    STEP="copying settings"
+    [ -f "$ENV_SRC" ] || die "Settings file not found at $ENV_SRC"
+    install -m 600 "$ENV_SRC" "${INCOMING}/env"
+}
 
-# Copy gallery images
-if [ -d "$IMAGES_VOLUME" ]; then
-    log "Backing up gallery images..."
-    cp -a "$IMAGES_VOLUME" "${DEST}/gallery-images"
-    IMAGE_COUNT=$(find "${DEST}/gallery-images" -type f | wc -l)
-    log "Images backed up ($IMAGE_COUNT files, $(du -sh "${DEST}/gallery-images" | cut -f1))"
-else
-    log "Images volume not found, skipping"
-fi
+check_photos() {
+    STEP="checking photos"
+    local rows files
+    rows=$(sqlite3 "${INCOMING}/gallery.db" "SELECT count(*) FROM images $(active_images_where "${INCOMING}/gallery.db");")
+    files=$(find "${INCOMING}/gallery-images" -type f | wc -l)
+    if [ "$rows" -gt 0 ] && [ "$files" -eq 0 ]; then
+        die "Database lists $rows photos but the photo folder is empty"
+    fi
+    MISSING=$(missing_photos "${INCOMING}/gallery.db" "${INCOMING}/gallery-images")
+    log "Copied $rows photo records and $files files"
+}
 
-# Prune old backups, keep $KEEP most recent
-BACKUP_COUNT=$(ls -1d "${BACKUP_ROOT}"/[0-9]* 2>/dev/null | wc -l)
-if [ "$BACKUP_COUNT" -gt "$KEEP" ]; then
-    TO_DELETE=$(ls -1d "${BACKUP_ROOT}"/[0-9]* | head -n $(( BACKUP_COUNT - KEEP )))
-    for OLD in $TO_DELETE; do
-        log "Removing old backup: $(basename "$OLD")"
-        rm -rf "$OLD"
-    done
-fi
+replace_local_copy() {
+    STEP="replacing the local copy"
+    rm -rf "$PREVIOUS"
+    if [ -d "$CURRENT" ]; then mv "$CURRENT" "$PREVIOUS"; fi
+    mv "$INCOMING" "$CURRENT"
+    rm -rf "$PREVIOUS"
+}
 
-log "============================="
-log "Backup complete: ${TIMESTAMP}"
-log "Backups retained: $(ls -1d "${BACKUP_ROOT}"/[0-9]* 2>/dev/null | wc -l)"
-log "============================="
+upload() {
+    STEP="uploading to B2"
+    OFFSITE="failed"
+    restic unlock --quiet # removes stale locks only
+    restic backup --quiet --host "$RESTIC_HOSTNAME" --tag "$RESTIC_TAG" "$CURRENT"
+
+    # Keep every old version while files are missing: they may be needed.
+    if [ -z "$MISSING" ]; then
+        STEP="expiring old versions"
+        restic forget --quiet --host "$RESTIC_HOSTNAME" --tag "$RESTIC_TAG" \
+            --keep-daily 14 --keep-weekly 8 --keep-monthly 12
+        if [ "${BACKUP_WEEKLY:-$(date +%u)}" = "7" ]; then
+            restic prune --quiet
+            STEP="checking stored data"
+            restic check --quiet --read-data-subset=10%
+        fi
+    fi
+    OFFSITE="ok"
+    date -u '+%Y-%m-%dT%H:%M:%SZ' >"${STATE_DIR}/last-offsite-success"
+}
+
+main() {
+    require_root
+    require_tools sqlite3 flock
+    take_lock
+    mkdir -p "$BACKUP_ROOT" "$STATE_DIR"
+    chmod 700 "$BACKUP_ROOT"
+    chmod 755 "$STATE_DIR"
+    trap on_exit EXIT
+
+    log "Backup started"
+    make_local_copy
+    check_photos
+    replace_local_copy
+    log "Local copy is ready at $CURRENT"
+
+    if load_offsite_config; then
+        require_tools restic
+        upload
+        log "Off-server copy is ready"
+    elif [ -f "$CONFIG_FILE" ]; then
+        STEP="reading the B2 settings"
+        die "$CONFIG_FILE is incomplete. Run scripts/setup-backup.sh again"
+    else
+        OFFSITE="not configured"
+        log "WARNING: no off-server copy. Run scripts/setup-backup.sh to set up B2"
+    fi
+
+    if [ -n "$MISSING" ]; then
+        STEP="checking photos"
+        die "Saved, but these photos have no file: $(tr '\n' ' ' <<<"$MISSING")"
+    fi
+    STEP="done"
+    write_status ok
+    log "Backup complete"
+}
+
+main "$@"

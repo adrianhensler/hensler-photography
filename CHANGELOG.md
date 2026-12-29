@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased] — candidate for v2.2.0
 
 ### Added
+- **Off-server backups**: nightly encrypted versions in Backblaze B2, a working
+  restore script, and backup tests in CI
 - **Browse/Refine discovery mode toggle** — two-mode gallery UX: Browse (curated,
   intent chips) vs. Refine (advanced filters expanded); shipped PR #41
 - **Intent chips** — "start here / popular / landscapes / people / recent" one-tap

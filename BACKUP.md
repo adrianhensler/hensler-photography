@@ -2,184 +2,97 @@
 
 ## Overview
 
-Backups use a simple shell script with no external dependencies. The script runs twice weekly (Mon/Thu at 2 AM), copies the SQLite database and gallery images, and keeps the 2 most recent backups. No container downtime — SQLite's online backup mode is used.
+A nightly job (02:00 server time) makes one checked local copy, then uploads it encrypted to Backblaze B2 with [restic](https://restic.net). There is no downtime.
 
-**Disaster recovery** is provided by Hostinger's weekly VPS snapshots (full server image). Local backups protect against accidental data deletion or database corruption between snapshots.
+| Copy | Where | History |
+|------|-------|---------|
+| Local | `/opt/backups/hensler_photography/current` | Latest only |
+| Off-server | Private Backblaze B2 bucket, encrypted | 14 daily, 8 weekly, 12 monthly |
+| Whole server | Hostinger weekly VPS snapshot | Managed by Hostinger |
 
----
+**Included:** the SQLite database, all photos (originals and WebP variants), and `.env`.
+**Not included:** code and site files (GitHub) and TLS certificates (Caddy requests new ones).
 
-## What Gets Backed Up
+The website has no access to B2. The key is in `/etc/hensler-backup.env`, readable only by root.
 
-| Data | Location | Notes |
-|------|----------|-------|
-| SQLite database | `/opt/backups/hensler_photography/<timestamp>/gallery.db` | Image metadata, users, analytics |
-| Gallery images | `/opt/backups/hensler_photography/<timestamp>/gallery-images/` | Originals + WebP variants |
+> **Keep the encryption password and B2 key in a password manager.** If the server is lost, they are needed to restore. Nobody can recover a lost encryption password.
 
-**Not backed up locally** (covered by GitHub or Hostinger):
-- Git repository → GitHub
-- Site static files (`sites/`) → GitHub
-- Docker/Caddy config → GitHub
-- Full server state → Hostinger weekly VPS snapshot
+## Setup (once)
 
----
-
-## Automated Backups
-
-Scheduled via root crontab (Mon and Thu at 2 AM):
-
-```
-0 2 * * 1,4 /opt/prod/hensler_photography/scripts/backup.sh >> /opt/prod/hensler_photography/scripts/backup.log 2>&1
-```
-
-Verify the cron is set:
-```bash
-sudo crontab -l
-```
-
----
-
-## Manual Backup
+1. In Backblaze, create a **private** B2 bucket. Set its lifecycle to keep prior versions for 30 days.
+2. Create an application key limited to that bucket, with **Read and Write** access.
+3. Generate a long encryption password and save it in your password manager.
+4. On the server:
 
 ```bash
-sudo /opt/prod/hensler_photography/scripts/backup.sh
+sudo /opt/prod/hensler_photography/scripts/setup-backup.sh
 ```
 
-Output example:
-```
-[2026-03-07 18:28:16] Backup started -> /opt/backups/hensler_photography/20260307_182816
-[2026-03-07 18:28:16] Database backed up (1.5M)
-[2026-03-07 18:28:16] Images backed up (181 files, 137M)
-[2026-03-07 18:28:16] Backup complete: 20260307_182816
-[2026-03-07 18:28:16] Backups retained: 2
-```
+It installs restic, asks for the details (secrets stay hidden), runs a first backup, and replaces the old cron entry with `/etc/cron.d/hensler-photography-backup`. Run it again to change the key.
 
----
+Until setup is run, `backup.sh` makes the local copy only and logs a warning.
 
-## Viewing Backups
+5. Test a restore into the dev stack (see below).
+6. After that succeeds, the old dated copies in `/opt/backups/hensler_photography/` can be deleted. The scripts never delete them.
+
+## Checking backups
 
 ```bash
-# List all backups
-ls /opt/backups/hensler_photography/
-
-# Check backup logs
-tail -50 /opt/prod/hensler_photography/scripts/backup.log
-
-# Check backup sizes
-du -sh /opt/backups/hensler_photography/*/
+cat /var/lib/hensler-backup/status.json                    # last result, no secrets
+tail -50 /var/log/hensler-backup.log                       # log
+sudo ./scripts/restore.sh list                             # off-server versions
+sudo ./scripts/backup.sh                                   # run one now
 ```
 
----
+Each run fails, and keeps the previous local copy, if the database is damaged or the photo folder is missing or empty. If individual photos have no file, the backup is saved but reported as failed, and no old versions are expired. On Sundays it also removes unused data and re-reads 10% of what is stored in B2.
 
-## Restore Database
+`status.json` holds `result` and `lastOffsiteSuccess`. A monitor should alert if `result` is not `ok`, or if `lastOffsiteSuccess` is empty or more than about 26 hours old.
 
-**When to use**: Database corrupted, images accidentally deleted, data rolled back.
+## Restoring
 
 ```bash
-# List available backups
-ls /opt/backups/hensler_photography/
-
-# Copy backup db over the live db (container keeps running)
-BACKUP=/opt/backups/hensler_photography/<timestamp>
-DB_VOLUME=/var/lib/docker/volumes/hensler_photography_gallery-db/_data
-
-sudo cp "$DB_VOLUME/gallery.db" "$DB_VOLUME/gallery.db.pre-restore"
-sudo cp "$BACKUP/gallery.db" "$DB_VOLUME/gallery.db"
-
-# Restart API to pick up restored database
-cd /opt/prod/hensler_photography
-docker compose restart api
-
-# Verify
-docker compose exec api python3 -c "
-import sqlite3
-conn = sqlite3.connect('/data/gallery.db')
-count = conn.execute('SELECT COUNT(*) FROM images').fetchone()[0]
-print(f'Database OK: {count} images')
-"
+sudo ./scripts/restore.sh dev latest      # newest off-server version, into dev
+sudo ./scripts/restore.sh prod local      # the copy on this server, into production
+sudo ./scripts/restore.sh prod <id>       # a specific version from "list"
 ```
 
----
+The script checks the backup, stops the API, saves the current database as `/opt/backups/hensler_photography/pre-restore-*.db`, swaps in the backup, and starts the API again. Production asks for confirmation first. Photos are added, never deleted. Pre-restore copies are kept until you delete them.
 
-## Restore Gallery Images
+Restoring into dev replaces the dev database, including its accounts, with production's.
+
+To get single files or `.env`:
 
 ```bash
-BACKUP=/opt/backups/hensler_photography/<timestamp>
-IMAGES_VOLUME=/var/lib/docker/volumes/hensler_photography_gallery-images/_data
-
-# Copy restored images into the volume
-sudo cp -a "$BACKUP/gallery-images/." "$IMAGES_VOLUME/"
+sudo ./scripts/restore.sh fetch latest /root/hensler-restore
 ```
 
----
+`.env` is saved there as `env`. Delete the folder when finished, because it contains secrets.
 
-## Complete Server Rebuild
+## Rebuilding a lost server
 
-If the VPS is lost entirely, restore from the Hostinger weekly snapshot (preferred), or rebuild manually:
+Restore the Hostinger snapshot if there is one, then restore the newest version from B2. Otherwise:
+
+1. Install Docker and clone the repository to `/opt/prod/hensler_photography`.
+2. Run `sudo apt install restic sqlite3`.
+3. Download the backup **before running setup**, so a backup of the empty server is not uploaded:
 
 ```bash
-# 1. Provision new VPS, install Docker
-curl -fsSL https://get.docker.com | sh
-
-# 2. Clone repository
-git clone https://github.com/adrianhensler/hensler-photography.git /opt/prod/hensler_photography
-
-# 3. Transfer backup files from old server (or Hostinger snapshot)
-rsync -avz old-server:/opt/backups/hensler_photography/ /opt/backups/hensler_photography/
-
-# 4. Start production stack
-cd /opt/prod/hensler_photography
-docker compose up -d
-
-# 5. Restore database and images (see sections above)
-
-# 6. Verify health
-curl -I https://hensler.photography/healthz
-curl -I https://adrian.hensler.photography/healthz
+export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/hensler-photography
+read -rs RESTIC_PASSWORD; export RESTIC_PASSWORD
+read -r AWS_ACCESS_KEY_ID; export AWS_ACCESS_KEY_ID
+read -rs AWS_SECRET_ACCESS_KEY; export AWS_SECRET_ACCESS_KEY
+restic restore latest:/opt/backups/hensler_photography/current --target /opt/backups/hensler_photography/current
 ```
 
----
+Run this in a root shell (`sudo -i`).
 
-## Retention
+4. Copy `/opt/backups/hensler_photography/current/env` to `/opt/prod/hensler_photography/.env`.
+5. Create the networks that `docker-compose.yml` marks as external, then run `docker compose up -d`.
+6. Run `sudo ./scripts/restore.sh prod local`, then check the sites.
+7. Run `sudo ./scripts/setup-backup.sh` to resume nightly backups.
 
-The script keeps the **2 most recent backups** and deletes older ones automatically. Each backup is approximately 140MB based on current data (1.5MB database + ~137MB images).
+## Tests
 
-To change retention, edit `KEEP=2` in `scripts/backup.sh`.
+`sudo bash tests/backup/test.sh` needs restic and sqlite3. It uses temporary folders and never touches real data. CI runs it on every pull request.
 
----
-
-## Troubleshooting
-
-**Script fails: "sqlite3 not installed"**
-```bash
-sudo apt install sqlite3
-```
-
-**Script fails: "Database not found"**
-```bash
-# Check the volume exists and has data
-ls /var/lib/docker/volumes/hensler_photography_gallery-db/_data/
-```
-
-**Check disk space before backup**
-```bash
-df -h /opt/backups
-```
-
-**Out of disk space — emergency prune**
-```bash
-# Remove oldest backup manually
-ls /opt/backups/hensler_photography/
-sudo rm -rf /opt/backups/hensler_photography/<oldest-timestamp>
-```
-
----
-
-## Recovery Time Objectives
-
-| Scenario | Method | Est. Time |
-|----------|--------|-----------|
-| Accidental image/data deletion | Local backup restore | 5 minutes |
-| Database corruption | Local backup restore | 5 minutes |
-| Full server loss | Hostinger VPS snapshot | 30–60 minutes |
-
-**Maximum data loss**: 3–4 days (worst case between local backups, covered by Hostinger weekly snapshot).
+**Maximum data loss:** about 24 hours.
