@@ -39,7 +39,10 @@ async def set_user_password(username: str, password: str) -> bool:
     # Update database
     async with aiosqlite.connect(DATABASE_PATH) as db:
         cursor = await db.execute(
-            "UPDATE users SET password_hash = ? WHERE username = ?", (password_hash, username)
+            # Bumping token_version signs out every existing session.
+            "UPDATE users SET password_hash = ?, token_version = token_version + 1 "
+            "WHERE username = ?",
+            (password_hash, username),
         )
         await db.commit()
 

@@ -160,7 +160,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 # Mount static files and templates
 app.mount("/static", StaticFiles(directory="api/static"), name="static")
 app.mount("/assets/gallery", StaticFiles(directory="/app/assets/gallery"), name="gallery")
-templates = Jinja2Templates(directory="api/templates", autoescape=True)
+templates = Jinja2Templates(directory="api/templates")
 
 
 # Health check endpoint
@@ -286,7 +286,7 @@ async def admin_login(request: Request):
     """Admin login page"""
     context = {"request": request}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("admin/login.html", context)
+    return templates.TemplateResponse(request, "admin/login.html", context)
 
 
 @app.get("/manage/login")
@@ -294,7 +294,7 @@ async def manage_login(request: Request):
     """Photographer login page (same as admin login)"""
     context = {"request": request}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("admin/login.html", context)
+    return templates.TemplateResponse(request, "admin/login.html", context)
 
 
 # Photographer dashboard (protected - subdomain validated)
@@ -305,7 +305,7 @@ async def photographer_dashboard(
     """Photographer dashboard (authenticated users)"""
     context = {"request": request, "title": "Dashboard", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("photographer/dashboard.html", context)
+    return templates.TemplateResponse(request, "photographer/dashboard.html", context)
 
 
 # Photographer upload page (protected)
@@ -316,7 +316,7 @@ async def photographer_upload(
     """Photographer upload interface (authenticated users)"""
     context = {"request": request, "title": "Upload Photos", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("photographer/upload.html", context)
+    return templates.TemplateResponse(request, "photographer/upload.html", context)
 
 
 # Photographer gallery management page (protected)
@@ -327,7 +327,7 @@ async def photographer_gallery(
     """Photographer gallery management interface (authenticated users)"""
     context = {"request": request, "title": "My Gallery", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("photographer/gallery.html", context)
+    return templates.TemplateResponse(request, "photographer/gallery.html", context)
 
 
 # Photographer analytics page (protected)
@@ -338,7 +338,7 @@ async def photographer_analytics(
     """Photographer analytics dashboard (authenticated users)"""
     context = {"request": request, "title": "Portfolio Analytics", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("photographer/analytics.html", context)
+    return templates.TemplateResponse(request, "photographer/analytics.html", context)
 
 
 # Photographer settings page (protected)
@@ -349,7 +349,7 @@ async def photographer_settings(
     """Photographer account settings (authenticated users)"""
     context = {"request": request, "title": "Settings", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("photographer/settings.html", context)
+    return templates.TemplateResponse(request, "photographer/settings.html", context)
 
 
 # Admin dashboard (protected)
@@ -362,7 +362,7 @@ async def admin_dashboard(request: Request, current_user: User = Depends(get_cur
 
     context = {"request": request, "title": "Admin Dashboard", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("admin/dashboard.html", context)
+    return templates.TemplateResponse(request, "admin/dashboard.html", context)
 
 
 # Admin upload page (protected)
@@ -375,7 +375,7 @@ async def admin_upload(request: Request, current_user: User = Depends(get_curren
 
     context = {"request": request, "title": "Upload Photos", "current_user": current_user}
     context = add_csrf_token_to_context(request, context)
-    return templates.TemplateResponse("admin/upload.html", context)
+    return templates.TemplateResponse(request, "admin/upload.html", context)
 
 
 # Admin gallery removed - photographers use /manage/gallery instead

@@ -36,7 +36,10 @@ hensler.photography {
   # Serve static site files
   handle {
     root * /srv/sites/main
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
@@ -96,13 +99,19 @@ liam.hensler.photography {
   # Shared gallery filtering assets
   handle /shared/* {
     root * /srv/sites
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   # Serve static site files
   handle {
     root * /srv/sites/liam
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
@@ -162,14 +171,20 @@ adrian.hensler.photography {
   # Shared gallery filtering assets
   handle /shared/* {
     root * /srv/sites
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   # Serve static site files (with clean URLs for /about etc.)
   handle {
     root * /srv/sites/adrian
     try_files {path} {path}.html {path}/index.html
-    file_server
+    file_server {
+      # Repository notes and hidden files live beside the site: never serve them
+      hide .* *.md README.txt
+    }
   }
 
   header {
