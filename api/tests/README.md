@@ -206,7 +206,9 @@ This is TDD at its best:
 
 ## Running the tests
 
-Run the suite inside the dev api container (the host has no Python deps):
+CI runs the suite on every PR (the `backend` job in `.github/workflows/test.yml`), inside the production image.
+
+To run it yourself, use the dev api container (the host has no Python deps):
 
 ```bash
 cd /opt/dev/hensler_photography
