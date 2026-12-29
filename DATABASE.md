@@ -136,7 +136,7 @@ CREATE TABLE images (
 **Publishing States:**
 - `published=0` (Private): Image only visible in `/manage/gallery`
 - `published=1` (Public): Image appears on `user.hensler.photography` via API
-- `featured=1` (Featured): Used to weight/curate public gallery selections (requires published image)
+- `featured=1` (Featured): Fills the hero slideshow and, from 12 photos, the opening selection (requires published image)
 
 **Filename Convention:**
 ```

@@ -133,13 +133,14 @@ Canonical names — use these instead of ad-hoc alternatives:
 - **Portfolio site** — `adrian.` / `liam.` subdomains.
 
 **Surfaces**
-- **Public gallery** — the visitor-facing gallery on a portfolio site, composed of the **hero slideshow**, **gallery grid**, and **lightbox**. (Not "landing gallery".)
+- **Public gallery** — the visitor-facing gallery on a portfolio site, composed of the **hero slideshow**, **selection**, **gallery grid**, and **lightbox**. (Not "landing gallery".)
 - **Management console** — everything under `/manage` (auth required).
 - **Gallery manager** — `/manage/gallery`, where photographers curate metadata, publish state, and featured flags. (Not "upload gallery" — upload is its own page, `/manage/upload`.)
 
 **Content states**
 - **Published** — visible to visitors. **Draft** — not visible to visitors (`published = 0`), whether never published or taken down. **Unpublish** is the action that returns a published image to draft. (Not "unpublished" as a state name.)
-- **Featured** — a curation flag set in the gallery manager; seeds the hero slideshow and, when any featured images exist, the default public gallery scope.
+- **Featured** — a curation flag set in the gallery manager. Fills the hero slideshow (3 or more) and the **selection** (12 or more).
+- **Selection** — the featured photos as the public gallery's opening view, large and one at a time (ADR 0007). Visitors see the word "selected", never "featured".
 
 ## Backend API System
 

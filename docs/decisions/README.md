@@ -40,3 +40,4 @@ What this makes easier, what it makes harder, what to revisit.
 - [0004](0004-goals-ai-showcase-and-photography.md) — Two co-equal goals: AI showcase and photographers' showcase; humans review AI output
 - [0005](0005-offsite-backups-restic-b2.md) — Off-server backups with restic and Backblaze B2
 - [0006](0006-originals-for-their-owner.md) — Originals are kept untouched and only their owner can download them
+- [0007](0007-selection-opens-the-gallery.md) — The photographer's selection opens the gallery

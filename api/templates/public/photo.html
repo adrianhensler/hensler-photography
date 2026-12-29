@@ -128,8 +128,16 @@
       letter-spacing: 0.02em;
     }
 
-    .share {
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
       margin-top: 18px;
+    }
+
+    .action {
+      box-sizing: border-box;
+      min-height: 44px;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -140,18 +148,29 @@
       border-radius: 4px;
       font: 500 0.875rem/1 'Inter', system-ui, sans-serif;
       letter-spacing: 0.02em;
+      text-decoration: none;
       cursor: pointer;
       transition: border-color 0.2s ease, background-color 0.2s ease;
     }
 
-    .share:hover {
+    .action:hover {
       border-color: #e8d5b5;
       background: rgba(232, 213, 181, 0.08);
     }
 
-    .share:focus-visible, .site-bar a:focus-visible {
+    .action:focus-visible, .print-email a:focus-visible, .site-bar a:focus-visible {
       outline: 2px solid #e8d5b5;
       outline-offset: 3px;
+    }
+
+    .print-email {
+      margin: 12px 0 0;
+      font-size: 0.85rem;
+      color: #9a9a9a;
+    }
+
+    .print-email a {
+      color: #e8d5b5;
     }
 
     .not-found {
@@ -213,10 +232,18 @@
 {% if photo.location %}
       <p class="location">{{ photo.location }}</p>
 {% endif %}
-      <button type="button" class="share" id="share" data-url="{{ page_url }}" data-title="{{ photo.title }}" data-image-id="{{ photo.id }}">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
-        <span id="share-label" aria-live="polite">Share this photo</span>
-      </button>
+      <div class="actions">
+{% if print_inquiry %}
+        <a class="action" id="print-inquiry" href="{{ print_inquiry.href }}">Ask about a print</a>
+{% endif %}
+        <button type="button" class="action" id="share" data-url="{{ page_url }}" data-title="{{ photo.title }}" data-image-id="{{ photo.id }}">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>
+          <span id="share-label" aria-live="polite">Share this photo</span>
+        </button>
+      </div>
+{% if print_inquiry %}
+      <p class="print-email">Or write to <a href="{{ print_inquiry.href }}">{{ print_inquiry.email }}</a></p>
+{% endif %}
     </section>
   </main>
 {% else %}
@@ -287,6 +314,13 @@
         } catch (error) {
           feedback('Copy the link from the address bar');
         }
+      });
+
+      // Counted per photo, to show which ones people want as prints
+      document.querySelectorAll('a[href^="mailto:"]').forEach(function(link) {
+        link.addEventListener('click', function() {
+          track('inquiry_click', { surface: 'photo_page' });
+        });
       });
 
       track('page_view', { surface: 'photo_page' });

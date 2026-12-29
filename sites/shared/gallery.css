@@ -3,6 +3,7 @@
  * Used by both adrian.hensler.photography and liam.hensler.photography
  *
  * Visitor-first layout: full-bleed hero slideshow, one category row,
+ * then the photographer's selection (one large photo at a time) or a
  * justified grid that preserves aspect ratios. UI chrome stays secondary
  * to the photography.
  */
@@ -246,6 +247,79 @@
   outline-offset: 2px;
 }
 
+/* ===== Selection =====
+ * The photographer's featured photos, one at a time with room around them.
+ * See gallery.js createSelectionItem(), which sets each photo's width. */
+.gallery-grid.is-selection {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: clamp(56px, 12vh, 128px);
+}
+
+.gallery-grid.is-selection::after {
+  content: none;
+}
+
+.selection-item {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.selection-item .gallery-item {
+  flex: none !important;
+}
+
+.selection-item figcaption {
+  margin-top: 14px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.selection-item figcaption a,
+.all-photos a {
+  display: inline-block;
+  padding: 10px 2px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 300;
+  font-size: clamp(16px, 2vw, 19px);
+  letter-spacing: 0.03em;
+  color: rgba(245, 245, 245, 0.78);
+  text-decoration: none;
+  transition: color 0.25s ease;
+}
+
+.selection-item figcaption a:hover,
+.all-photos a:hover {
+  color: #e8d5b5;
+}
+
+.selection-item figcaption a:focus-visible,
+.all-photos a:focus-visible {
+  outline: 2px solid rgba(232, 213, 181, 0.6);
+  outline-offset: 2px;
+}
+
+.selection-item .ai-note {
+  margin: 0;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: #9a9a9a;
+}
+
+.all-photos {
+  margin: 0;
+}
+
+.all-photos a {
+  color: #e8d5b5;
+  text-transform: lowercase;
+  letter-spacing: 0.08em;
+}
+
 /* ===== Reduced Motion ===== */
 @media (prefers-reduced-motion: reduce) {
   .slideshow-slide,
@@ -290,6 +364,16 @@
     flex-basis: 100% !important;
   }
 }
+
+/* ===== Lightbox Description =====
+ * Dark text on GLightbox's white panel; on phones GLightbox puts the
+ * description on black instead, so the text has to turn light. */
+.gslide-description .photo-caption { color: #1a1a1a; }
+.gslide-description .photo-detail { color: #666; }
+.gslide-description .photo-page-link { color: #7d6540; }
+
+.glightbox-mobile .gslide-description .photo-caption { color: rgba(245, 245, 245, 0.88); }
+.glightbox-mobile .gslide-description .photo-detail { color: #9a9a9a; }
 
 /* ===== Lightbox Fullscreen Toggle =====
  * A second view mode reachable from within the existing captioned
