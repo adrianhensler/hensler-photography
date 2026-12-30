@@ -656,6 +656,12 @@
     const featured = getFeatured();
     slideshowData = featured.length >= MIN_CATEGORY_COUNT ? featured : galleryData;
 
+    // The selection opens with the first photo right below, so the slideshow
+    // starts on the second and shows the first one last
+    if (getSelection().length > 0) {
+      slideshowData = [...featured.slice(1), featured[0]];
+    }
+
     if (slideshowData.length === 0) {
       console.warn('No images available for slideshow');
       return;

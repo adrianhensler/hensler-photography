@@ -14,7 +14,7 @@ This replaces ADR 0002's "Featured becomes hero curation only". The rest of ADR 
 
 ## Consequences
 - Choosing the opening photos takes a star in the gallery manager, not a deploy.
-- The photographer sets the order in the gallery manager (Status: "Featured, in order"; added 2026-12-30). It applies to the selection and the opening slideshow. The grid stays newest upload first. Newly featured photos go last, so they never replace the opening photo by accident.
+- The photographer sets the order in the gallery manager (Status: "Featured, in order"; added 2026-12-30). It applies to the selection and the opening slideshow. With a selection, the slideshow starts on the second photo and shows the first one last, so visitors don't meet the same photo twice in a row. The grid stays newest upload first. Newly featured photos go last, so they never replace the opening photo by accident.
 - The two styles each have a purpose, so there is no separate layout switch.
 - Links to a category still open the grid. A link to a photo outside the selection opens it over the full grid.
 - Unreviewed AI titles are marked under the photo, as on the photo page.
