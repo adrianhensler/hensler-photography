@@ -37,8 +37,11 @@ function photo(id, featured) {
   };
 }
 
-async function openGallery(page, featuredCount, path = '/') {
-  const images = Array.from({ length: 20 }, (_, i) => photo(i + 1, i < featuredCount));
+async function openGallery(page, featuredCount, path = '/', places = {}) {
+  const images = Array.from({ length: 20 }, (_, i) => ({
+    ...photo(i + 1, i < featuredCount),
+    featured_position: places[i + 1] || 0,
+  }));
   await page.route('**/api/gallery/published*', (route) => route.fulfill({ json: { images } }));
   await page.route('**/assets/gallery/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG }));
   await page.route('**/api/track', (route) => route.fulfill({ json: {} }));
@@ -82,6 +85,20 @@ test.describe('Selection', () => {
     // Titles are text, never markup; AI-drafted ones say so
     await expect(title.nth(1)).toHaveText('<img src=x onerror=alert(1)>');
     await expect(page.locator('.selection-item .ai-note')).toHaveCount(1);
+  });
+
+  test('the photographer sets the order; photos without a place go last', async ({ page }) => {
+    // 20 has a place but is not featured, so it must not appear
+    await openGallery(page, 12, '/', { 5: 1, 9: 2, 1: 3, 20: 4 });
+    const hrefs = await page.locator('.selection-item figcaption a')
+      .evaluateAll((links) => links.map((a) => Number(a.getAttribute('href').split('/').pop())));
+    expect(hrefs).toEqual([5, 9, 1, 2, 3, 4, 6, 7, 8, 10, 11, 12]);
+    await expect(page.locator('#slideshow img').first()).toHaveAttribute('src', /p5_/);
+
+    // The grid keeps the upload order
+    await page.getByRole('button', { name: 'all', exact: true }).click();
+    await expect(page.locator('.gallery-item')).toHaveCount(20);
+    await expect(page.locator('.gallery-item img').first()).toHaveAttribute('alt', 'Alt 1');
   });
 
   test('the way to all photos works, and Back returns to the selection', async ({ page }) => {

@@ -89,7 +89,7 @@ async def get_published_gallery(user_id: int, response: Response):
                 i.ai_generated_title, i.ai_generated_caption, i.ai_generated_description,
                 i.ai_generated_alt_text, i.ai_generated_tags, i.ai_generated_category,
                 fullres.filename as full_filename,
-                i.slug_approved
+                i.slug_approved, i.sort_order
             FROM images i
             LEFT JOIN image_variants thumb ON i.id = thumb.image_id
                 AND thumb.format = 'webp' AND thumb.size = 'thumbnail'
@@ -100,7 +100,7 @@ async def get_published_gallery(user_id: int, response: Response):
             LEFT JOIN image_variants fullres ON i.id = fullres.image_id
                 AND fullres.format = 'webp' AND fullres.size = 'full'
             WHERE i.user_id = ? AND i.published = 1 AND i.deleted_at IS NULL
-            ORDER BY i.sort_order ASC, i.created_at DESC
+            ORDER BY i.created_at DESC
         """,
             (user_id,),
         )
@@ -163,6 +163,8 @@ async def get_published_gallery(user_id: int, response: Response):
                     "tags": row[6],
                     "category": row[7],
                     "featured": bool(row[8]),  # Featured flag for hero weighting
+                    # Place among the featured photos; 0 = not placed, goes last
+                    "featured_position": row[34] or 0,
                     "width": row[9],
                     "height": row[10],
                     "aspect_ratio": row[11],

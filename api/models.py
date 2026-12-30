@@ -5,7 +5,7 @@ Provides type-safe data validation for all API inputs.
 """
 
 from pydantic import BaseModel, EmailStr, Field, validator
-from typing import Optional, Literal
+from typing import List, Literal, Optional
 import re
 
 
@@ -85,6 +85,12 @@ class PasswordChange(BaseModel):
 # ============================================================================
 # Image Models
 # ============================================================================
+
+
+class FeaturedOrder(BaseModel):
+    """The photographer's featured photos, first to last"""
+
+    image_ids: List[int] = Field(..., max_length=1000)
 
 
 class ImageMetadataUpdate(BaseModel):
