@@ -75,7 +75,8 @@ async def test_details_in_the_file_replace_only_their_own_fields(
     }
     assert await _stored() == expected
     assert body["exif"]["camera"] == "Canon EOS RP"
-    assert body["exif"]["lens"] == "Typed lens"
+    # Not in the file, so an open form must not be told to change it
+    assert body["exif"]["lens"] is None
 
 
 @pytest.mark.asyncio

@@ -1124,7 +1124,8 @@ async def reextract_exif(
 
     Only details the file holds are replaced. Exports often have no camera
     data, and a blank there must not erase what the photographer typed.
-    `found` lists the refreshed fields; `exif` is what is now stored.
+    `found` lists the refreshed fields. `exif` holds only what the file had, so
+    an open form keeps its other values, saved or not.
     """
     from api.database import get_db_connection
     from api.services.exif import extract_exif
@@ -1170,24 +1171,18 @@ async def reextract_exif(
             )
             await db.commit()
 
-            cursor = await db.execute(
-                f"SELECT {', '.join(EXIF_FIELDS)} FROM images WHERE id = ?", (image_id,)
-            )
-            stored = dict(zip(EXIF_FIELDS, await cursor.fetchone()))
-
         logger.info(
             f"EXIF re-extracted for image {image_id}",
             extra={"context": {**context, "found": found}},
         )
 
-        make, model = stored.pop("camera_make"), stored.pop("camera_model")
         return {
             "success": True,
             "image_id": image_id,
             "found": found,
             "exif": {
-                "camera": " ".join(filter(None, (make, model))) or None,
-                **stored,
+                "camera": exif_data.get("camera"),
+                **{f: exif_data.get(f) for f in EXIF_FIELDS if not f.startswith("camera_")},
                 "aspect_ratio": exif_data["aspect_ratio"],
             },
             "width": exif_data["width"],

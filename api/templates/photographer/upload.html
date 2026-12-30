@@ -1744,9 +1744,13 @@
                         if (exif.location) document.getElementById(`location-${fileId}`).value = exif.location;
                         if (exif.date_taken) document.getElementById(`date_taken-${fileId}`).value = exif.date_taken;
 
-                        // Keep the collapsed summary in sync with the refreshed EXIF.
+                        // Keep the collapsed summary in sync with the form, which may
+                        // hold typed details the file lacks.
+                        const shown = { ...exif };
+                        ['camera', 'lens', 'focal_length', 'aperture', 'shutter_speed', 'iso', 'location', 'date_taken']
+                            .forEach(name => { shown[name] = document.getElementById(`${name}-${fileId}`).value; });
                         const summaryEl = document.querySelector(`#metadata-${fileId} .camera-details summary`);
-                        if (summaryEl) summaryEl.innerHTML = buildExifSummary(exif);
+                        if (summaryEl) summaryEl.innerHTML = buildExifSummary(shown);
                     }
                 } else {
                     showToast('error', 'EXIF Extraction Failed', result.error?.user_message || 'Failed to extract EXIF');
