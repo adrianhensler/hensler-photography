@@ -920,6 +920,7 @@
         let currentDisplayedImages = [];
         let fullscreenIndex = -1;
         let activeMenuTrigger = null;
+        let allLoaded = false;               // false when the list was cut off at the limit
         let arranging = false;               // rows show their place, and can move
         let orderSaves = Promise.resolve();  // the featured order's save queue
         let orderRequest = 0;
@@ -958,6 +959,7 @@
 
                 const data = await response.json();
                 allImages = data.images;
+                allLoaded = allImages.length >= data.total;
 
                 populateTagFilter();
                 applyFilters();
@@ -1045,7 +1047,7 @@
             }
 
             // Places can only be changed with every featured photo in view
-            arranging = status === 'featured' && !tag && !search && filtered.length > 1;
+            arranging = allLoaded && status === 'featured' && !tag && !search && filtered.length > 1;
             updateOrderHint(status);
 
             displayImages(filtered);
@@ -1063,7 +1065,9 @@
         function updateOrderHint(status) {
             const hint = document.getElementById('orderHint');
             hint.hidden = status !== 'featured';
-            hint.textContent = arranging
+            hint.textContent = !allLoaded
+                ? 'There are too many photographs to load at once, so the order cannot be changed here.'
+                : arranging
                 ? 'Visitors see your featured photos in this order. The first one opens the site. Changes save as you make them and can take a few minutes to appear.'
                 : 'Clear the tag and search, with at least two photos featured, to change the order.';
         }
