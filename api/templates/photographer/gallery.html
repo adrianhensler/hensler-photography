@@ -1836,7 +1836,7 @@
             const imageId = document.getElementById('editImageId').value;
             if (!imageId) return;
 
-            if (!confirm('Re-extract EXIF data from the original file? This will overwrite current EXIF fields.')) {
+            if (!confirm('Refresh the technical details from the original file? Details found in the file will replace what is here.')) {
                 return;
             }
 
@@ -1850,6 +1850,10 @@
                 const result = await response.json();
 
                 if (response.ok && result.success) {
+                    if (!result.found.length) {
+                        showToast('info', 'This file holds no camera data. Your details were left as they are.');
+                        return;
+                    }
                     showToast('success', 'EXIF refreshed from the original file');
 
                     // Update UI fields with new EXIF data
