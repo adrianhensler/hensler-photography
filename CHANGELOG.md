@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and rolling back are in `docs/guides/OPERATIONS.md`; open work is in `docs/TODO.md`
 
 ### Fixed
+- **Re-extract EXIF** says when a file holds no camera data, and no longer blanks
+  details the photographer typed
 - Captions in the lightbox were nearly invisible on phones (dark text on black)
 - `DATABASE.md` named the production database volume in its steps for resetting dev
 

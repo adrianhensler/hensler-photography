@@ -1712,7 +1712,7 @@
 
         // Re-Extract EXIF from original file
         async function reextractEXIF(fileId, imageId) {
-            if (!confirm('Re-extract EXIF data from the original file? This will overwrite current EXIF fields.')) {
+            if (!confirm('Refresh the technical details from the original file? Details found in the file will replace what is here.')) {
                 return;
             }
 
@@ -1726,6 +1726,10 @@
                 const result = await response.json();
 
                 if (response.ok && result.success) {
+                    if (!result.found.length) {
+                        showToast('info', 'No camera data', 'This file holds none. Your details were left as they are.');
+                        return;
+                    }
                     showToast('success', 'EXIF Re-Extracted', 'EXIF data refreshed from original file');
 
                     // Update UI fields with new EXIF data

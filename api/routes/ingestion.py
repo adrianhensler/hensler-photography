@@ -1099,6 +1099,20 @@ async def delete_image(
     return {"success": True, "image_id": image_id, "deleted": True}
 
 
+# Technical details read from the photo file
+EXIF_FIELDS = (
+    "camera_make",
+    "camera_model",
+    "lens",
+    "focal_length",
+    "aperture",
+    "shutter_speed",
+    "iso",
+    "date_taken",
+    "location",
+)
+
+
 @router.post("/{image_id}/reextract-exif")
 async def reextract_exif(
     image_id: int,
@@ -1106,8 +1120,11 @@ async def reextract_exif(
     _csrf: str = Depends(verify_csrf_token),
 ):
     """
-    Re-extract EXIF data from the original image file.
-    Useful if original data was missing or corrupted.
+    Refresh the technical details from the original image file.
+
+    Only details the file holds are replaced. Exports often have no camera
+    data, and a blank there must not erase what the photographer typed.
+    `found` lists the refreshed fields; `exif` is what is now stored.
     """
     from api.database import get_db_connection
     from api.services.exif import extract_exif
@@ -1135,67 +1152,47 @@ async def reextract_exif(
             # Re-extract EXIF
             exif_data = extract_exif(file_path)
 
-            # Update database
+            if not exif_data.get("width"):
+                error = not_found_error(
+                    resource_type="original file", resource_id=image_id, context=context
+                )
+                return JSONResponse(status_code=error.http_status, content=error.to_dict())
+
+            found = [f for f in EXIF_FIELDS if exif_data.get(f)]
+            columns = found + ["width", "height", "aspect_ratio"]
+            # Make and model name one camera, so neither keeps an old value
+            if "camera_model" in found and "camera_make" not in found:
+                columns.append("camera_make")
             await db.execute(
-                """
-                UPDATE images SET
-                    camera_make = ?,
-                    camera_model = ?,
-                    lens = ?,
-                    focal_length = ?,
-                    aperture = ?,
-                    shutter_speed = ?,
-                    iso = ?,
-                    date_taken = ?,
-                    location = ?,
-                    width = ?,
-                    height = ?,
-                    aspect_ratio = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-            """,
-                (
-                    exif_data.get("camera_make"),
-                    exif_data.get("camera_model"),
-                    exif_data.get("lens"),
-                    exif_data.get("focal_length"),
-                    exif_data.get("aperture"),
-                    exif_data.get("shutter_speed"),
-                    exif_data.get("iso"),
-                    exif_data.get("date_taken"),
-                    exif_data.get("location"),
-                    exif_data.get("width"),
-                    exif_data.get("height"),
-                    exif_data.get("aspect_ratio"),
-                    image_id,
-                ),
+                f"UPDATE images SET {', '.join(f'{c} = ?' for c in columns)}, "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (*(exif_data.get(c) for c in columns), image_id),
             )
             await db.commit()
 
-            logger.info(f"EXIF re-extracted for image {image_id}", extra={"context": context})
+            cursor = await db.execute(
+                f"SELECT {', '.join(EXIF_FIELDS)} FROM images WHERE id = ?", (image_id,)
+            )
+            stored = dict(zip(EXIF_FIELDS, await cursor.fetchone()))
 
-            # Return updated EXIF data
-            return {
-                "success": True,
-                "image_id": image_id,
-                "exif": {
-                    "camera": (
-                        f"{exif_data.get('camera_make', '')} "
-                        f"{exif_data.get('camera_model', '')}"
-                    ).strip()
-                    or None,
-                    "lens": exif_data.get("lens"),
-                    "focal_length": exif_data.get("focal_length"),
-                    "aperture": exif_data.get("aperture"),
-                    "shutter_speed": exif_data.get("shutter_speed"),
-                    "iso": exif_data.get("iso"),
-                    "date_taken": exif_data.get("date_taken"),
-                    "location": exif_data.get("location"),
-                    "aspect_ratio": exif_data.get("aspect_ratio"),
-                },
-                "width": exif_data.get("width"),
-                "height": exif_data.get("height"),
-            }
+        logger.info(
+            f"EXIF re-extracted for image {image_id}",
+            extra={"context": {**context, "found": found}},
+        )
+
+        make, model = stored.pop("camera_make"), stored.pop("camera_model")
+        return {
+            "success": True,
+            "image_id": image_id,
+            "found": found,
+            "exif": {
+                "camera": " ".join(filter(None, (make, model))) or None,
+                **stored,
+                "aspect_ratio": exif_data["aspect_ratio"],
+            },
+            "width": exif_data["width"],
+            "height": exif_data["height"],
+        }
 
     except Exception as e:
         logger.error(f"Failed to re-extract EXIF: {e}", extra={"context": context}, exc_info=True)
