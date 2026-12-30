@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Photographers can set the order of their featured photos in the gallery manager
 
+### Changed
+- With a selection below it, the slideshow starts on the second featured photo, so
+  the first one no longer appears twice in a row
+
 ### Removed
 - Unused code: the `/api/photographer/*` routes, the old `/admin/upload` page (it now
   opens `/manage/upload`), and the old port 4001 address for GPT Researcher, which led nowhere

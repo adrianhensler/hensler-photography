@@ -71,6 +71,8 @@ test.describe('Selection', () => {
     await expect(page.locator('.selection-item')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'selected' })).toHaveCount(0);
     await expect(page).toHaveURL(`${BASE_URL}/`);
+    // No selection below the slideshow, so it starts on the first photo
+    await expect(page.locator('#slideshow img').first()).toHaveAttribute('src', /p1_/);
   });
 
   test('at 12 featured photos visitors land on the selection', async ({ page }) => {
@@ -93,7 +95,10 @@ test.describe('Selection', () => {
     const hrefs = await page.locator('.selection-item figcaption a')
       .evaluateAll((links) => links.map((a) => Number(a.getAttribute('href').split('/').pop())));
     expect(hrefs).toEqual([5, 9, 1, 2, 3, 4, 6, 7, 8, 10, 11, 12]);
-    await expect(page.locator('#slideshow img').first()).toHaveAttribute('src', /p5_/);
+    // The slideshow starts on the second photo: the first is right below it
+    const slides = await page.locator('#slideshow img')
+      .evaluateAll((imgs) => imgs.map((img) => Number(img.getAttribute('src').match(/p(\d+)_/)[1])));
+    expect(slides).toEqual([9, 1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 5]);
 
     // The grid keeps the upload order
     await page.getByRole('button', { name: 'all', exact: true }).click();

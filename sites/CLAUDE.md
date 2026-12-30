@@ -29,4 +29,4 @@ hero → category row → selection or justified grid → about/contact → foot
 - A category earns a public link only with ≥ 3 published images; below 2 qualifying categories the row shows only "selected" and "all", or hides when there is no selection either
 - Category state synced to URL; browser history (back/forward) supported
 - URL categories are validated against known database values (XSS protection); invalid values fall back to all
-- Hero slideshow is independent of the category filter: featured images when ≥ 3 exist, otherwise all published
+- Hero slideshow is independent of the category filter: featured images when ≥ 3 exist, otherwise all published. When the selection shows, it starts on the second featured photo and ends on the first (ADR 0007)
