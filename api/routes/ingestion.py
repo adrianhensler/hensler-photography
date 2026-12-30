@@ -23,7 +23,7 @@ from api.errors import (
     not_found_error,
 )
 from api.logging_config import get_logger
-from api.models import ImageMetadataUpdate
+from api.models import FeaturedOrder, ImageMetadataUpdate
 from api.routes.auth import get_current_user, User
 from api.services.photo_address import AddressTaken, address_info, approve_address
 
@@ -527,7 +527,8 @@ async def list_images(
                    -- Visitor-visible text still an unreviewed AI draft (NULL = legacy AI)
                    (COALESCE(ai_generated_title, 1) + COALESCE(ai_generated_caption, 1)
                     + COALESCE(ai_generated_alt_text, 1) + COALESCE(ai_generated_tags, 1)
-                    + COALESCE(ai_generated_category, 1)) > 0 AS needs_review
+                    + COALESCE(ai_generated_category, 1)) > 0 AS needs_review,
+                   sort_order
             FROM images
             WHERE deleted_at IS NULL
         """
@@ -629,6 +630,7 @@ async def list_images(
                 "created_at": row[13],
                 "updated_at": row[14],
                 "needs_review": bool(row[15]),
+                "featured_position": row[16] or 0,
                 "thumbnail_url": f"/assets/gallery/{thumbnail_filename}",
                 "large_url": f"/assets/gallery/{large_filename}",
                 "image_url": f"/assets/gallery/{full_filename}",
@@ -690,6 +692,50 @@ async def list_images(
                     img["analytics"]["engagement_level"] = "low"
 
         return {"images": images, "total": total, "limit": limit, "offset": offset}
+
+
+@router.post("/featured-order")
+async def set_featured_order(
+    order: FeaturedOrder,
+    current_user: User = Depends(get_current_user),
+    _csrf: str = Depends(verify_csrf_token),
+):
+    """
+    Set the order visitors see the signed-in photographer's featured photos in.
+
+    Body {"image_ids": [...]}: featured photos, first to last. Photos left out
+    lose their place and follow the placed ones, newest upload first.
+    """
+    ids = order.image_ids
+    if len(set(ids)) != len(ids):
+        raise HTTPException(400, "A photo is listed twice")
+
+    from api.database import get_db_connection
+
+    async with get_db_connection() as db:
+        cursor = await db.execute(
+            "SELECT id FROM images WHERE user_id = ? AND featured = 1 AND deleted_at IS NULL",
+            (current_user.id,),
+        )
+        featured = {row[0] for row in await cursor.fetchall()}
+        if not set(ids) <= featured:
+            raise HTTPException(409, "The featured photos have changed")
+
+        await db.execute(
+            "UPDATE images SET sort_order = 0 WHERE user_id = ? AND sort_order != 0",
+            (current_user.id,),
+        )
+        await db.executemany(
+            "UPDATE images SET sort_order = ? WHERE id = ?",
+            [(position, image_id) for position, image_id in enumerate(ids, start=1)],
+        )
+        await db.commit()
+
+    logger.info(
+        "Featured order saved",
+        extra={"context": {"user_id": current_user.id, "image_ids": ids}},
+    )
+    return {"success": True, "image_ids": ids}
 
 
 @router.post("/{image_id}/publish")

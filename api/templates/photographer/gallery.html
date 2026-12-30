@@ -188,12 +188,55 @@
             color: var(--accent);
         }
 
+        .order-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .order-controls button {
+            width: 32px;
+            height: 32px;
+            background: none;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: 1.05rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+
+        .order-controls button:hover:not(:disabled) {
+            background: var(--hover-bg);
+        }
+
+        .order-controls button:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .order-controls select {
+            height: 32px;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            color: var(--text-primary);
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+        }
+
+        .order-hint {
+            margin: 0 0 1rem;
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+        }
+
         .changing {
             opacity: 0.55;
             pointer-events: none;
         }
 
         .sheet-row button:focus-visible,
+        .order-controls select:focus-visible,
         .btn:focus-visible {
             outline: 2px solid var(--focus-border);
             outline-offset: 2px;
@@ -626,6 +669,7 @@
             .row-thumb,
             .pill,
             .star-toggle,
+            .order-controls select,
             .menu-trigger {
                 min-height: 44px;
                 min-width: 44px;
@@ -633,6 +677,11 @@
 
             .row-thumb {
                 width: 44px;
+            }
+
+            /* The position picker alone keeps the row to two lines */
+            .order-controls button {
+                display: none;
             }
 
             .form-grid-2,
@@ -681,6 +730,7 @@
                 <option value="published">Published</option>
                 <option value="draft">Draft</option>
                 <option value="review">Needs review</option>
+                <option value="featured">Featured, in order</option>
             </select>
         </div>
 
@@ -704,6 +754,8 @@
         </div>
         <a href="/manage/upload" class="btn btn-primary">Upload photos</a>
     </div>
+
+    <p id="orderHint" class="order-hint" hidden></p>
 
     <div id="gallery" class="contact-sheet"></div>
 </div>
@@ -868,6 +920,9 @@
         let currentDisplayedImages = [];
         let fullscreenIndex = -1;
         let activeMenuTrigger = null;
+        let arranging = false;               // rows show their place, and can move
+        let orderSaves = Promise.resolve();  // the featured order's save queue
+        let orderRequest = 0;
 
         function csrfHeaders() {
             const meta = document.querySelector('meta[name="csrf-token"]');
@@ -905,8 +960,7 @@
                 allImages = data.images;
 
                 populateTagFilter();
-                displayImages(allImages);
-                updateStats(allImages.length, allImages.length);
+                applyFilters();
             } catch (error) {
                 console.error('Error loading images:', error);
                 document.getElementById('gallery').innerHTML = `
@@ -969,6 +1023,8 @@
                 filtered = filtered.filter(img => !img.published);
             } else if (status === 'review') {
                 filtered = filtered.filter(img => img.needs_review);
+            } else if (status === 'featured') {
+                filtered = featuredInOrder();
             }
 
             const tag = document.getElementById('filterTag').value.toLowerCase();
@@ -988,8 +1044,82 @@
                 );
             }
 
+            // Places can only be changed with every featured photo in view
+            arranging = status === 'featured' && !tag && !search && filtered.length > 1;
+            updateOrderHint(status);
+
             displayImages(filtered);
             updateStats(filtered.length, allImages.length);
+        }
+
+        // ===== Featured order =====
+
+        // Same rule as the public site (getFeatured in gallery.js)
+        function featuredInOrder() {
+            const place = img => img.featured_position || Number.MAX_SAFE_INTEGER;
+            return allImages.filter(img => img.featured).sort((a, b) => place(a) - place(b));
+        }
+
+        function updateOrderHint(status) {
+            const hint = document.getElementById('orderHint');
+            hint.hidden = status !== 'featured';
+            hint.textContent = arranging
+                ? 'Visitors see your featured photos in this order. The first one opens the site. Changes save as you make them and can take a few minutes to appear.'
+                : 'Clear the tag and search, with at least two photos featured, to change the order.';
+        }
+
+        function buildOrderControls(index, count, safeTitle) {
+            const options = Array.from({ length: count }, (_, i) =>
+                `<option value="${i}"${i === index ? ' selected' : ''}>${i + 1}</option>`).join('');
+            return `
+                    <span class="order-controls">
+                        <button type="button" data-action="move-up" aria-label="Move ${safeTitle} earlier"
+                                ${index === 0 ? 'disabled' : ''}>&uarr;</button>
+                        <select data-order-select aria-label="Position of ${safeTitle}">${options}</select>
+                        <button type="button" data-action="move-down" aria-label="Move ${safeTitle} later"
+                                ${index === count - 1 ? 'disabled' : ''}>&darr;</button>
+                    </span>`;
+        }
+
+        // Shows the new order at once and saves it
+        function moveFeatured(imageId, target, control) {
+            const ordered = featuredInOrder();
+            const from = ordered.findIndex(img => img.id === imageId);
+            if (from === -1 || target < 0 || target >= ordered.length || target === from) return;
+
+            ordered.splice(target, 0, ordered.splice(from, 1)[0]);
+            // As the server does: only the photos listed here keep a place
+            allImages.forEach(img => { img.featured_position = ordered.indexOf(img) + 1; });
+            applyFilters();
+
+            // The list was redrawn: return focus to the same control, or to
+            // the position picker if that button is now at the end
+            const row = document.querySelector(`.sheet-row[data-image-id="${imageId}"]`);
+            const same = row?.querySelector(control);
+            (same && !same.disabled ? same : row?.querySelector('[data-order-select]'))?.focus();
+
+            saveFeaturedOrder(ordered.map(img => img.id));
+        }
+
+        // Saves run one at a time, so quick moves reach the server in order
+        function saveFeaturedOrder(imageIds) {
+            const request = ++orderRequest;
+            orderSaves = orderSaves.then(async () => {
+                if (request !== orderRequest) return; // a later move replaces this one
+                try {
+                    const response = await fetch('/api/images/featured-order', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+                        credentials: 'include',
+                        body: JSON.stringify({ image_ids: imageIds })
+                    });
+                    if (!response.ok) throw new Error('Failed to save the order');
+                } catch (error) {
+                    console.error('Error:', error);
+                    if (request !== orderRequest) return;
+                    showToast('error', 'The new order was not saved. Reload the page and try again.');
+                }
+            });
         }
 
         function buildRowSub(img) {
@@ -1017,7 +1147,7 @@
                 return;
             }
 
-            gallery.innerHTML = images.map(img => {
+            gallery.innerHTML = images.map((img, index) => {
                 const title = img.title || 'Untitled';
                 const safeTitle = escapeHtml(title);
                 const publishedPillClass = img.published ? 'pill-published' : 'pill-draft';
@@ -1036,6 +1166,7 @@
                         <span class="row-title">${safeTitle}${img.needs_review ? REVIEW_MARK : ''}</span>
                         <span class="row-sub">${escapeHtml(buildRowSub(img))}</span>
                     </button>
+                    ${arranging ? buildOrderControls(index, images.length, safeTitle) : ''}
                     <button type="button" class="pill ${publishedPillClass}"
                             data-action="toggle-publish" aria-pressed="${img.published}"
                             title="${escapeHtml(publishedTitle)}">
@@ -1086,10 +1217,23 @@
                 case 'toggle-featured':
                     toggleFeatured(imageId);
                     break;
+                case 'move-up':
+                case 'move-down': {
+                    const step = trigger.dataset.action === 'move-up' ? -1 : 1;
+                    const index = currentDisplayedImages.findIndex(img => img.id === imageId);
+                    moveFeatured(imageId, index + step, `[data-action="${trigger.dataset.action}"]`);
+                    break;
+                }
                 case 'menu':
                     openRowMenu(trigger, imageId);
                     break;
             }
+        });
+
+        document.getElementById('gallery').addEventListener('change', (e) => {
+            if (!e.target.matches('[data-order-select]')) return;
+            const imageId = parseInt(e.target.closest('.sheet-row').dataset.imageId, 10);
+            moveFeatured(imageId, parseInt(e.target.value, 10), '[data-order-select]');
         });
 
         // ===== Fullscreen Viewer =====

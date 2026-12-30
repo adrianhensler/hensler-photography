@@ -185,9 +185,16 @@
     return link;
   }
 
+  // The featured photos in the photographer's order. Photos without a place
+  // follow the placed ones, newest upload first (the order they arrive in).
+  function getFeatured() {
+    const place = img => img.featured_position || Number.MAX_SAFE_INTEGER;
+    return galleryData.filter(img => img.featured).sort((a, b) => place(a) - place(b));
+  }
+
   // The featured photos, or none when there are too few to open with
   function getSelection() {
-    const featured = galleryData.filter(img => img.featured);
+    const featured = getFeatured();
     return featured.length >= MIN_SELECTION_COUNT ? featured : [];
   }
 
@@ -646,7 +653,7 @@
 
     // The hero is curated: featured images when there are enough of them
     // to carry it, otherwise the full published set
-    const featured = galleryData.filter(img => img.featured);
+    const featured = getFeatured();
     slideshowData = featured.length >= MIN_CATEGORY_COUNT ? featured : galleryData;
 
     if (slideshowData.length === 0) {

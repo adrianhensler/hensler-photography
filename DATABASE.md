@@ -123,7 +123,7 @@ CREATE TABLE images (
     published BOOLEAN DEFAULT 0,            -- 0=Private (draft), 1=Public (on website)
     featured BOOLEAN DEFAULT 0,             -- Highlighted for public gallery weighting/curation
     available_for_sale BOOLEAN DEFAULT 0,   -- Future: e-commerce integration
-    sort_order INTEGER,                     -- Manual ordering within gallery
+    sort_order INTEGER,                     -- Place among the featured photos, from 1; 0 = not placed, goes last
 
     -- Timestamps
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -211,7 +211,7 @@ CREATE TABLE image_events (
 SELECT id, filename, title, caption, tags, category, width, height
 FROM images
 WHERE user_id = 1 AND published = 1
-ORDER BY sort_order ASC, created_at DESC;
+ORDER BY created_at DESC;
 ```
 
 **Used by:** `/api/gallery/published?user_id=1` (public gallery API)
